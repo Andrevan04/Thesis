@@ -883,7 +883,7 @@ function NetworkMap({ roads, incidents, originUnit, active = true, demoMode = fa
   const originLocation = originUnit?.location
   const routeRoads = useMemo(() => {
     if (!demoMode) return roads
-    const fixtures = getDemoRouteFixtures(startNodeId, incidentLocationNodeId, originLocation, incidentLocation)
+    const fixtures = getDemoRouteFixtures(startNodeId, incidentLocationNodeId, originLocation, incidentLocation, roads)
     return fixtures.length ? fixtures : roads
   }, [demoMode, roads, startNodeId, incidentLocationNodeId, originLocation, incidentLocation])
   const routeOptions = useMemo(

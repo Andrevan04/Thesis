@@ -32,6 +32,36 @@ test('demo route fixtures make dispatch recommendations use the displayed shorte
   }
 })
 
+test('marking a scenario road impassable reroutes through the longer passable alternative', () => {
+  for (const [nodePair, scenario] of Object.entries(getDemoRouteFixtureScenarios())) {
+    const [startNodeId, endNodeId] = nodePair.split('->')
+    const blockedNetworkEdgeId = scenario[0].blockedByNetworkEdgeIds[0]
+    const coordinates = [[14.84, 120.81], [14.85, 120.82]]
+    const blockedFixtures = getDemoRouteFixtures(
+      startNodeId,
+      endNodeId,
+      ...coordinates,
+      [{ edge_id: blockedNetworkEdgeId, is_passable: false }],
+    )
+    const rerouted = getMapRouteOptions(blockedFixtures, startNodeId, endNodeId)
+
+    assert.equal(rerouted.recommended.distanceKm, scenario[1].distanceKm)
+    assert.equal(rerouted.passable, null)
+    assert.equal(rerouted.impassable.distanceKm, scenario[0].distanceKm)
+
+    const restoredFixtures = getDemoRouteFixtures(
+      startNodeId,
+      endNodeId,
+      ...coordinates,
+      [{ edge_id: blockedNetworkEdgeId, is_passable: true }],
+    )
+    assert.equal(
+      getMapRouteOptions(restoredFixtures, startNodeId, endNodeId).recommended.distanceKm,
+      scenario[0].distanceKm,
+    )
+  }
+})
+
 test('demo fixtures preserve street-routing waypoints and reject unknown node pairs', () => {
   const fixtures = getDemoRouteFixtures(2, 5, [14.83, 120.82], [14.84, 120.85])
 

@@ -261,6 +261,7 @@ const demoShortestPath = (data, startId, endId) => {
     endId,
     startNode ? [Number(startNode.latitude), Number(startNode.longitude)] : null,
     endNode ? [Number(endNode.latitude), Number(endNode.longitude)] : null,
+    data.edges,
   )
   if (routeFixtures.length) return findRoadPath(routeFixtures, startId, endId)
 
@@ -658,20 +659,26 @@ export const updateRoad = async (id, condition) => {
     const unreachableDispatchIds = []
     for (const dispatch of data.dispatches) {
       if (!['Assigned', 'En route'].includes(dispatch.status)) continue
-      const routeStatus = dispatch.route?.status || 'Active'
-      const routeEdgeIds = dispatch.route?.edge_ids || []
-      if (routeStatus !== 'Unreachable' && routeEdgeIds.length && !routeEdgeIds.map(String).includes(String(id))) continue
 
       const unit = data.units.find((item) => Number(item.unit_id) === Number(dispatch.unit_id))
       const incident = data.incidents.find((item) => Number(item.incident_id) === Number(dispatch.incident_id))
       if (!unit || !incident) continue
       const path = demoShortestPath(data, unit.current_node_id, incident.location_node_id)
+      const nextEdgeIds = path?.edgeIds || []
+      const previousRoute = dispatch.route || {}
+      const routeChanged = previousRoute.status !== (path ? 'Active' : 'Unreachable')
+        || Number(previousRoute.total_distance) !== (path?.distanceKm ?? 0)
+        || JSON.stringify((previousRoute.edge_ids || []).map(String)) !== JSON.stringify(nextEdgeIds.map(String))
+      if (!routeChanged) continue
       dispatch.route = {
         ...dispatch.route,
         total_distance: path?.distanceKm ?? 0,
         node_ids: path?.nodeIds || [],
-        edge_ids: path?.edgeIds || [],
+        edge_ids: nextEdgeIds,
         status: path ? 'Active' : 'Unreachable',
+        source: 'demo-network',
+        geometry_positions: [],
+        alternative_geometry_positions: [],
       }
       if (path) reroutedDispatchIds.push(String(dispatch.dispatch_id))
       else unreachableDispatchIds.push(String(dispatch.dispatch_id))
