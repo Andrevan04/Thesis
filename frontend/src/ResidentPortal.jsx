@@ -10,6 +10,15 @@ import { BULIHAN_BOUNDARY_STATUS, bulihanApproximateBoundary } from './data/buli
 const trackingStorageKey = 'bulihan-resident-report-codes'
 const mapCenter = [14.8585, 120.802]
 const needs = ['Rescue', 'Evacuation', 'Medical', 'Food', 'Water', 'Shelter', 'Other']
+const reportSteps = ['Contact', 'Incident', 'Location', 'Review']
+const initialReportForm = {
+  reporter_name: '',
+  reporter_contact: '',
+  people_affected: '1',
+  need_type: '',
+  landmark: '',
+  privacy_acknowledged: false,
+}
 
 const savedTrackingCodes = () => {
   try {
@@ -116,6 +125,8 @@ function CameraCapture({ onCapture, photo }) {
 
 function ResidentPortal() {
   const [page, setPage] = useState('report')
+  const [reportStep, setReportStep] = useState(0)
+  const [reportForm, setReportForm] = useState(initialReportForm)
   const [position, setPosition] = useState(null)
   const [photo, setPhoto] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -127,6 +138,8 @@ function ResidentPortal() {
   const [lookupCode, setLookupCode] = useState('')
   const [lookupError, setLookupError] = useState('')
   const [copied, setCopied] = useState(false)
+  const stepContentRef = useRef(null)
+  const stepperRef = useRef(null)
 
   useEffect(() => {
     window.localStorage.setItem(trackingStorageKey, JSON.stringify(trackingCodes))
@@ -151,31 +164,63 @@ function ResidentPortal() {
     }
   }, [page, trackingCodes])
 
+  const handleReportFieldChange = (event) => {
+    const { name, type, value, checked } = event.target
+    setReportForm((current) => ({
+      ...current,
+      [name]: type === 'checkbox' ? checked : value,
+    }))
+  }
+
+  const advanceReportStep = () => {
+    setFormError('')
+    const controls = stepContentRef.current?.querySelectorAll('input, select, textarea') ?? []
+    for (const control of controls) {
+      if (!control.reportValidity()) return
+    }
+    if (reportStep === 2 && !position) {
+      setFormError('Tap the map to place a pin at the incident location.')
+      return
+    }
+    setReportStep((current) => Math.min(current + 1, reportSteps.length - 1))
+    stepperRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const returnToPreviousStep = () => {
+    setFormError('')
+    setReportStep((current) => Math.max(current - 1, 0))
+    stepperRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   const submitReport = async (event) => {
     event.preventDefault()
+    if (reportStep !== reportSteps.length - 1) {
+      advanceReportStep()
+      return
+    }
     setSubmitting(true)
     setFormError('')
     setCreatedReport(null)
-    const form = new FormData(event.currentTarget)
     try {
       if (!position) throw new Error('Tap the map to place a pin at the incident location.')
       if (!photo) throw new Error('Take a photo with the camera before submitting.')
       const result = await submitResidentReport({
-        reporter_name: form.get('reporter_name'),
-        reporter_contact: form.get('reporter_contact'),
+        reporter_name: reportForm.reporter_name.trim(),
+        reporter_contact: reportForm.reporter_contact.trim(),
         location_latitude: position[0],
         location_longitude: position[1],
-        landmark: form.get('landmark'),
-        people_affected: form.get('people_affected'),
-        need_type: form.get('need_type'),
+        landmark: reportForm.landmark.trim(),
+        people_affected: Number(reportForm.people_affected),
+        need_type: reportForm.need_type,
         photo_data_url: photo,
-        privacy_acknowledged: form.get('privacy_acknowledged') === 'on',
+        privacy_acknowledged: reportForm.privacy_acknowledged,
       })
       setTrackingCodes((current) => [...new Set([...current, result.trackingCode])])
       setCreatedReport(result)
       setPosition(null)
       setPhoto('')
-      event.currentTarget.reset()
+      setReportForm(initialReportForm)
+      setReportStep(0)
     } catch (error) {
       setFormError(error.message || 'The report could not be submitted. Check the form and try again.')
     } finally {
@@ -229,46 +274,76 @@ function ResidentPortal() {
 
     {page === 'report' && <section className="resident-card">
       <form className="resident-form" onSubmit={submitReport}>
-        <div className="resident-section-heading"><span>01</span><div><h2>About the report</h2><p>Your name and contact are used by authorized staff to review this report.</p></div></div>
-        <div className="resident-form-grid">
-          <label>Your name<input name="reporter_name" autoComplete="name" minLength="2" maxLength="120" required /></label>
-          <label>Contact number<input name="reporter_contact" type="tel" autoComplete="tel" inputMode="tel" maxLength="24" placeholder="e.g. 09xx xxx xxxx" required /></label>
-          <label>Number of affected residents<input name="people_affected" type="number" min="1" max="10000" step="1" defaultValue="1" required /></label>
-          <label>Type of need<select name="need_type" defaultValue="" required><option value="" disabled>Select the most urgent need</option>{needs.map((need) => <option key={need}>{need}</option>)}</select></label>
-        </div>
+        <nav className="resident-stepper" aria-label="Report progress" ref={stepperRef}>
+          <ol>
+            {reportSteps.map((label, index) => (
+              <li key={label} className={index === reportStep ? 'active' : index < reportStep ? 'complete' : ''} aria-current={index === reportStep ? 'step' : undefined}>
+                <span className="resident-step-number">{index + 1}</span>
+                <span className="resident-step-label">{label}</span>
+              </li>
+            ))}
+          </ol>
+        </nav>
 
-        <div className="resident-section-heading"><span>02</span><div><h2>Pin the location</h2><p>Tap the map as close as possible to the incident and describe a nearby landmark.</p></div></div>
-        <div className="resident-map-wrap">
-          <MapContainer center={mapCenter} zoom={14} scrollWheelZoom={false}>
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
-            <Polygon
-              positions={bulihanApproximateBoundary}
-              pathOptions={{ color: '#7659a4', weight: 3, opacity: 0.9, dashArray: '8 7', fillColor: '#7659a4', fillOpacity: 0.04 }}
-            >
-              <Tooltip sticky>{BULIHAN_BOUNDARY_STATUS}</Tooltip>
-            </Polygon>
-            <PinPicker position={position} onChange={setPosition} />
-          </MapContainer>
-          <p className="resident-map-status">{position ? `Pin set: ${position[0].toFixed(5)}, ${position[1].toFixed(5)}` : 'Tap the map to place a pin.'} The dashed outline is approximate and does not block reports. Staff must confirm the location is within Bulihan.</p>
-        </div>
-        <label>Landmark or directions<textarea name="landmark" rows="3" maxLength="300" placeholder="Nearby street, house, building, or directions for responders" required /></label>
+        <div className="resident-step-content" ref={stepContentRef} aria-live="polite">
+          {reportStep === 0 && <>
+            <div className="resident-step-heading"><h2>Your contact details</h2><p>How can responders identify and contact you about this report?</p></div>
+            <label>Your name<input name="reporter_name" autoComplete="name" minLength="2" maxLength="120" value={reportForm.reporter_name} onChange={handleReportFieldChange} required /></label>
+            <label>Contact number<input name="reporter_contact" type="tel" autoComplete="tel" inputMode="tel" maxLength="24" placeholder="e.g. 09xx xxx xxxx" value={reportForm.reporter_contact} onChange={handleReportFieldChange} required /></label>
+          </>}
 
-        <div className="resident-section-heading"><span>03</span><div><h2>Take a photo</h2><p>The form uses the device camera; it does not offer a gallery upload.</p></div></div>
-        <CameraCapture onCapture={setPhoto} photo={photo} />
+          {reportStep === 1 && <>
+            <div className="resident-step-heading"><h2>Incident details</h2><p>Tell us how many residents are affected and what help is needed.</p></div>
+            <label>Number of affected residents<input name="people_affected" type="number" min="1" max="10000" step="1" value={reportForm.people_affected} onChange={handleReportFieldChange} required /></label>
+            <label>Type of need<select name="need_type" value={reportForm.need_type} onChange={handleReportFieldChange} required><option value="" disabled>Select the most urgent need</option>{needs.map((need) => <option key={need}>{need}</option>)}</select></label>
+          </>}
 
-        <div className="resident-privacy">
-          <strong>Privacy notice</strong>
-          <p>Your name, contact number, location, affected-resident count, need, and photo are stored for authorized CDRRMO and Barangay Bulihan personnel to verify and coordinate this report. Your report stays pending until staff review it. Do not include identity documents or unrelated private information. The tracking code is a private key: anyone with it can view this report’s status.</p>
-          <label className="resident-consent"><input name="privacy_acknowledged" type="checkbox" required /> I have read this notice and consent to submit this information for response coordination.</label>
+          {reportStep === 2 && <>
+            <div className="resident-step-heading"><h2>Pin the location</h2><p>Tap the map as close as possible to the incident and describe a nearby landmark.</p></div>
+            <div className="resident-map-wrap">
+              <MapContainer center={mapCenter} zoom={14} scrollWheelZoom={false}>
+                <TileLayer
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                  url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                />
+                <Polygon
+                  positions={bulihanApproximateBoundary}
+                  pathOptions={{ color: '#7659a4', weight: 3, opacity: 0.9, dashArray: '8 7', fillColor: '#7659a4', fillOpacity: 0.04 }}
+                >
+                  <Tooltip sticky>{BULIHAN_BOUNDARY_STATUS}</Tooltip>
+                </Polygon>
+                <PinPicker position={position} onChange={setPosition} />
+              </MapContainer>
+              <p className="resident-map-status">{position ? `Pin set: ${position[0].toFixed(5)}, ${position[1].toFixed(5)}` : 'Tap the map to place a pin.'} The dashed outline is approximate and does not block reports. Staff must confirm the location is within Bulihan.</p>
+            </div>
+            <label>Landmark or directions<textarea name="landmark" rows="3" maxLength="300" placeholder="Nearby street, house, building, or directions for responders" value={reportForm.landmark} onChange={handleReportFieldChange} required /></label>
+          </>}
+
+          {reportStep === 3 && <>
+            <div className="resident-step-heading"><h2>Review and submit</h2><p>Take a camera photo, review the details, and consent before sending.</p></div>
+            <CameraCapture onCapture={setPhoto} photo={photo} />
+            <dl className="resident-review-summary">
+              <div><dt>Reporter</dt><dd>{reportForm.reporter_name} · {reportForm.reporter_contact}</dd></div>
+              <div><dt>Incident</dt><dd>{reportForm.people_affected} affected · {reportForm.need_type}</dd></div>
+              <div><dt>Location</dt><dd>{position ? `${position[0].toFixed(5)}, ${position[1].toFixed(5)}` : 'Pin not set'} · {reportForm.landmark}</dd></div>
+            </dl>
+            <div className="resident-privacy">
+              <strong>Privacy notice</strong>
+              <p>Your name, contact number, location, affected-resident count, need, and photo are stored for authorized CDRRMO and Barangay Bulihan personnel to verify and coordinate this report. Your report stays pending until staff review it. Do not include identity documents or unrelated private information. The tracking code is a private key: anyone with it can view this report’s status.</p>
+              <label className="resident-consent"><input name="privacy_acknowledged" type="checkbox" checked={reportForm.privacy_acknowledged} onChange={handleReportFieldChange} required /> I have read this notice and consent to submit this information for response coordination.</label>
+            </div>
+          </>}
         </div>
 
         {formError && <p className="resident-error" role="alert">{formError}</p>}
-        <button className="resident-button resident-button-primary resident-submit" type="submit" disabled={submitting}>
-          <Send size={17} /> {submitting ? 'Submitting report…' : 'Submit report'}
-        </button>
+        <div className="resident-step-actions">
+          <button className="resident-button resident-button-secondary" type="button" onClick={returnToPreviousStep} disabled={reportStep === 0 || submitting}>Back</button>
+          {reportStep < reportSteps.length - 1
+            ? <button className="resident-button resident-button-primary" type="button" onClick={advanceReportStep}>Next</button>
+            : <button className="resident-button resident-button-primary resident-submit" type="submit" disabled={submitting}>
+              <Send size={17} /> {submitting ? 'Submitting report…' : 'Submit report'}
+            </button>}
+        </div>
       </form>
 
       {createdReport && <section className="resident-created" aria-live="polite">

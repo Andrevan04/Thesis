@@ -32,11 +32,21 @@
 .resident-tabs button span { align-items: center; background: #e5eeeb; border-radius: 99px; display: inline-flex; font-size: 10px; height: 20px; justify-content: center; min-width: 20px; padding: 0 6px; }
 .resident-card { background: white; border: 1px solid #e3eae8; border-radius: 12px; margin: 20px auto 36px; max-width: 1020px; padding: clamp(18px, 4vw, 32px); }
 .resident-form { display: grid; gap: 17px; }
+.resident-stepper { scroll-margin-top: 16px; }
+.resident-stepper ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; }
+.resident-stepper li { color: #788990; display: grid; gap: 8px; justify-items: center; min-width: 0; position: relative; text-align: center; }
+.resident-stepper li:not(:last-child)::after { background: #e2e8eb; content: ''; height: 3px; left: calc(50% + 21px); position: absolute; right: calc(-50% + 21px); top: 18px; z-index: 0; }
+.resident-step-number { align-items: center; background: white; border: 1px solid #d5dfe2; border-radius: 50%; color: #71838a; display: flex; font-size: 13px; height: 38px; justify-content: center; position: relative; width: 38px; z-index: 1; }
+.resident-stepper li.active, .resident-stepper li.complete { color: #1769aa; }
+.resident-stepper li.active .resident-step-number, .resident-stepper li.complete .resident-step-number { background: #1769aa; border-color: #1769aa; color: white; }
+.resident-step-label { font-size: 11px; font-weight: 700; }
+.resident-step-content { display: grid; gap: 14px; }
+.resident-step-heading h2 { color: #253858; font-size: 18px; margin: 0; }
+.resident-step-heading p { color: #667085; font-size: 12px; line-height: 1.5; margin: 4px 0 0; }
 .resident-section-heading { align-items: flex-start; display: flex; gap: 12px; margin: 2px 0 0; }
 .resident-section-heading > span { align-items: center; background: #e8f2ed; border-radius: 50%; color: #286656; display: flex; flex: 0 0 auto; font-size: 11px; font-weight: 800; height: 32px; justify-content: center; width: 32px; }
 .resident-section-heading h2 { color: #27434c; font-size: 15px; margin: 1px 0 4px; }
 .resident-section-heading p { color: #768990; font-size: 11px; line-height: 1.5; margin: 0; }
-.resident-form-grid { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 8px 44px; }
 .resident-form label, .resident-lookup label { color: #405861; display: grid; font-size: 11px; font-weight: 700; gap: 6px; }
 .resident-form input:not([type=checkbox]), .resident-form select, .resident-form textarea, .resident-lookup input {
   background: #fff;
@@ -51,11 +61,11 @@
 }
 .resident-form textarea { min-height: 76px; resize: vertical; }
 .resident-form input:focus, .resident-form select:focus, .resident-form textarea:focus, .resident-lookup input:focus { border-color: #398879; box-shadow: 0 0 0 3px rgba(57,136,121,.12); }
-.resident-map-wrap { margin-left: 44px; }
+.resident-map-wrap { margin-left: 0; }
 .resident-map-wrap .leaflet-container { border: 1px solid #d8e2df; border-radius: 8px; height: 290px; width: 100%; }
 .resident-map-status { color: #677e85; font-size: 10px; line-height: 1.5; margin: 7px 0 0; }
-.resident-form > label { margin-left: 44px; }
-.resident-camera { margin-left: 44px; }
+.resident-step-content > label { margin-left: 0; }
+.resident-camera { margin-left: 0; }
 .resident-video, .resident-photo-preview { background: #182b31; border-radius: 8px; display: block; max-height: 340px; object-fit: cover; width: 100%; }
 .resident-video.hidden { display: none; }
 .resident-camera-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; margin-top: 9px; }
@@ -67,12 +77,17 @@
 .resident-button-primary:hover:not(:disabled) { background: #174b53; }
 .resident-button-secondary { background: #edf4f1; color: #275b54; }
 .resident-button-secondary:hover:not(:disabled) { background: #e1eee8; }
-.resident-privacy { background: #f7f9f8; border: 1px solid #e1e8e5; border-radius: 8px; margin-left: 44px; padding: 14px; }
+.resident-privacy { background: #f7f9f8; border: 1px solid #e1e8e5; border-radius: 8px; margin-left: 0; padding: 14px; }
 .resident-privacy > strong { color: #334e55; font-size: 12px; }
 .resident-privacy p { color: #647980; font-size: 10px; line-height: 1.65; margin: 6px 0 11px; }
 .resident-consent { align-items: flex-start; color: #3c555d !important; display: flex !important; font-size: 10px !important; font-weight: 600 !important; gap: 8px !important; line-height: 1.5; }
 .resident-consent input { accent-color: #286c61; flex: 0 0 auto; margin: 1px 0 0; }
-.resident-submit { justify-self: end; min-width: 175px; }
+.resident-step-actions { align-items: center; display: flex; justify-content: space-between; margin-top: 4px; }
+.resident-step-actions .resident-submit { min-width: 175px; }
+.resident-review-summary { background: #f8fafc; border: 1px solid #e4e7ec; border-radius: 9px; display: grid; gap: 10px; margin: 0; padding: 14px; }
+.resident-review-summary > div { display: grid; gap: 5px; grid-template-columns: minmax(80px, 110px) minmax(0, 1fr); }
+.resident-review-summary dt { color: #667085; font-size: 11px; font-weight: 700; }
+.resident-review-summary dd { color: #344054; font-size: 12px; margin: 0; overflow-wrap: anywhere; }
 .resident-error { background: #fff0ed; border-radius: 6px; color: #a13d33; font-size: 11px; line-height: 1.5; margin: 0; padding: 9px 11px; }
 .resident-created { align-items: flex-start; background: #eef7f1; border: 1px solid #cee4d4; border-radius: 9px; color: #28634b; display: flex; gap: 12px; margin-top: 20px; padding: 16px; }
 .resident-created h2 { color: #25553f; font-size: 14px; margin: 0 0 5px; }
@@ -158,10 +173,8 @@
   .resident-hero { padding: 30px 16px 18px; }
   .resident-tabs { margin: 0 16px; }
   .resident-card { border-radius: 10px; margin: 15px 12px 26px; padding: 17px 14px; }
-  .resident-form-grid { grid-template-columns: 1fr; margin-left: 0; }
-  .resident-map-wrap, .resident-form > label, .resident-camera, .resident-privacy { margin-left: 0; }
   .resident-map-wrap .leaflet-container { height: 250px; }
-  .resident-submit { justify-self: stretch; }
+  .resident-step-actions .resident-submit { min-width: 0; }
   .resident-lookup { align-items: stretch; grid-template-columns: 1fr; }
   .resident-lookup .resident-button { width: 100%; }
   .resident-footer { padding-bottom: 20px; }

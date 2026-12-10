@@ -996,7 +996,9 @@ function App() {
             <td><StatusPill tone={user.is_active ? 'available' : 'blocked'}>{user.is_active ? 'Active' : 'Disabled'}</StatusPill></td>
             <td><div className="account-actions">
               {(user.role !== 'Super Administrator' || currentStaff?.role === 'Super Administrator') && <button className="button-secondary account-toggle" type="button" onClick={() => setEditingStaffUser(user)}>Edit</button>}
-              <button className={`button-secondary account-toggle ${user.is_active ? 'account-disable-button' : 'account-enable-button'}`} type="button" disabled={user.user_id === activeUser?.user_id} onClick={() => toggleStaffUser(user)}>{user.is_active ? 'Disable' : 'Enable'}</button>
+              {user.role === 'Super Administrator' && currentStaff?.role !== 'Super Administrator'
+                ? <span className="muted" title="Only a Super Administrator can manage this account">Protected</span>
+                : <button className={`button-secondary account-toggle ${user.is_active ? 'account-disable-button' : 'account-enable-button'}`} type="button" disabled={user.user_id === currentStaff?.user_id} onClick={() => toggleStaffUser(user)}>{user.is_active ? 'Disable' : 'Enable'}</button>}
             </div></td>
           </tr>)}</tbody></table></div>
           {!staffUsers.length && <div className="account-empty-state"><span className="account-empty-icon"><Users size={20} /></span><strong>No staff accounts yet</strong><p>Create an account above to give authorized staff access.</p></div>}
