@@ -1,3 +1,15 @@
+:root {
+  color-scheme: light;
+  --brand-primary: #8b1e2d;
+  --brand-primary-hover: #701522;
+  --brand-gold: #d4a72c;
+  --brand-ink: #35272a;
+  --brand-muted: #71666a;
+  --brand-line: #eadfe0;
+  --brand-surface: #fff;
+  --brand-canvas: #fbf8f6;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -13,6 +25,8 @@ body,
 body {
   min-width: 320px;
   min-height: 100vh;
+  background: var(--brand-canvas);
+  color: var(--brand-ink);
 }
 
 button,
@@ -26,6 +40,6 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid #4d9184;
+  outline: 2px solid var(--brand-primary);
   outline-offset: 2px;
 }
