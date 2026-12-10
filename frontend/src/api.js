@@ -1,38 +1,29 @@
-import munkres from 'munkres-js'
 import { getDemoRouteFixtures } from './demoRouteFixtures'
-import { assignUnreachableIncidents } from './demoDispatchAssignment'
-import { normalizeDemoStreetRoutes } from './demoStreetRoutes'
+import { recommendDemoAssignments } from './demoDispatchAssignment'
 import { normalizeRoadGeometry } from './roadGeometry'
 import { findRoadPath } from './routeOptimization'
 import { demoBarangayLocations } from './data/barangays'
+import { bulihanMainRoadDemoEdges, bulihanMainRoadDemoNodes } from './data/bulihanMainRoadDemo'
 
-const API_URL = '/api'
+export const API_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
+const apiCredentials = API_URL.startsWith('/') ? 'same-origin' : 'include'
 const DEFAULT_USER_ID = Number(import.meta.env.VITE_USER_ID || 1)
 const prioritiesForEvaluation = ['Critical', 'High', 'Medium', 'Low']
-const USE_DEMO_DATA = import.meta.env.VITE_DEMO_MODE !== 'false'
+const USE_DEMO_DATA = import.meta.env.VITE_DEMO_MODE === 'true'
 const DEMO_STORAGE_KEY = 'flood-dispatch-demo-data'
 const INCIDENT_BARANGAY_KEY = 'flood-dispatch-incident-barangays'
 const INCIDENT_COORDINATE_KEY = 'flood-dispatch-incident-coordinates'
 const BARANGAY_COORDINATE_KEY = 'flood-dispatch-barangay-coordinates'
 let demoMode = false
 const roadGeometryCache = new Map()
-const demoStreetRouteCache = new Map()
 
 const createDemoData = () => ({
-  nodes: [
-    { node_id: 1, node_type: 'Operations center', latitude: 14.841474, longitude: 120.812272 },
-    { node_id: 2, node_type: 'Road junction', latitude: 14.829974, longitude: 120.818234 },
-    { node_id: 3, node_type: 'Evacuation area', latitude: 14.857662, longitude: 120.814045 },
-    { node_id: 4, node_type: 'Road junction', latitude: 14.82364, longitude: 120.845272 },
-    { node_id: 5, node_type: 'Community center', latitude: 14.840909, longitude: 120.853198 },
-    { node_id: 6, node_type: 'Road junction', latitude: 14.85126, longitude: 120.835154 },
-    { node_id: 7, node_type: 'Road junction', latitude: 14.862076, longitude: 120.806557 },
-  ],
+  nodes: bulihanMainRoadDemoNodes,
   incidents: [
-    { incident_id: 1, reported_by: 1, location_node_id: 3, location_latitude: 14.857662, location_longitude: 120.814045, people_affected: 8, barangay: 'Guinhawa', urgency_level: 'High', status: 'Pending' },
-    { incident_id: 2, reported_by: 2, location_node_id: 4, location_latitude: 14.82364, location_longitude: 120.845272, people_affected: 6, barangay: 'Bangkal', urgency_level: 'Critical', status: 'Assigned' },
-    { incident_id: 3, reported_by: 1, location_node_id: 5, location_latitude: 14.840909, location_longitude: 120.853198, people_affected: 5, barangay: 'Tikay', urgency_level: 'Medium', status: 'Pending' },
-    { incident_id: 4, reported_by: 2, location_node_id: 2, location_latitude: 14.829974, location_longitude: 120.818234, people_affected: 2, barangay: 'Atlag', urgency_level: 'Low', status: 'Resolved' },
+    { incident_id: 1, reported_by: 1, location_node_id: 3, location_latitude: 14.8602915, location_longitude: 120.8058053, people_affected: 8, barangay: 'Bulihan', urgency_level: 'High', status: 'Pending' },
+    { incident_id: 2, reported_by: 2, location_node_id: 4, location_latitude: 14.8609921, location_longitude: 120.8058679, people_affected: 6, barangay: 'Bulihan', urgency_level: 'Critical', status: 'Assigned' },
+    { incident_id: 3, reported_by: 1, location_node_id: 5, location_latitude: 14.8618135, location_longitude: 120.8067873, people_affected: 5, barangay: 'Bulihan', urgency_level: 'Medium', status: 'Pending' },
+    { incident_id: 4, reported_by: 2, location_node_id: 2, location_latitude: 14.8589653, location_longitude: 120.8009301, people_affected: 2, barangay: 'Bulihan', urgency_level: 'Low', status: 'Resolved' },
   ],
   units: [
     { unit_id: 1, name: 'Rescue Unit 1', type: 'Ambulance', current_node_id: 1, capacity: 10, status: 'Available' },
@@ -40,31 +31,36 @@ const createDemoData = () => ({
     { unit_id: 3, name: 'Rescue Unit 3', type: 'Rescue truck', current_node_id: 2, capacity: 6, status: 'Available' },
     { unit_id: 4, name: 'Rescue Unit 4', type: 'Rescue boat', current_node_id: 4, capacity: 12, status: 'Available' },
   ],
-  edges: [
-    { edge_id: 1, from_node_id: 1, to_node_id: 2, distance_km: 1.6731, is_passable: true },
-    { edge_id: 2, from_node_id: 2, to_node_id: 3, distance_km: 3.8961, is_passable: true },
-    { edge_id: 3, from_node_id: 3, to_node_id: 4, distance_km: 8.3789, is_passable: false },
-    { edge_id: 4, from_node_id: 2, to_node_id: 5, distance_km: 4.6077, is_passable: true },
-    { edge_id: 5, from_node_id: 5, to_node_id: 4, distance_km: 4.5206, is_passable: true },
-    { edge_id: 6, from_node_id: 5, to_node_id: 6, distance_km: 2.938, is_passable: true },
-    { edge_id: 7, from_node_id: 6, to_node_id: 4, distance_km: 6.286, is_passable: true },
-    { edge_id: 8, from_node_id: 5, to_node_id: 7, distance_km: 5.8187, is_passable: true },
-    { edge_id: 9, from_node_id: 7, to_node_id: 4, distance_km: 9.1667, is_passable: false },
-  ],
+  edges: bulihanMainRoadDemoEdges,
   dispatches: [
     { dispatch_id: 1, unit_id: 2, incident_id: 2, assigned_by: 2, status: 'Assigned', route: { total_distance: 4.5206, node_ids: [5, 4], edge_ids: [5] } },
   ],
+  roadReports: [],
+  routeProposals: [],
   logs: [
     { log_id: 3, user_id: 2, action_type: 'Assigned rescue unit to incident', time: '10:42 AM' },
     { log_id: 2, user_id: 1, action_type: 'Updated road edge 3 passability to false', time: '10:18 AM' },
-    { log_id: 1, user_id: 1, action_type: 'Reported incident at road node 3', time: '09:56 AM' },
+    { log_id: 1, user_id: 1, action_type: 'Reported incident on Sampaguita Street', time: '09:56 AM' },
   ],
   notifications: [
-    { notification_id: 3, title: 'Critical incident assigned', message: 'Unit 2 is responding to Bangkal.', time: '10:42 AM', read: false },
+    { notification_id: 3, title: 'Critical incident assigned', message: 'Unit 2 is responding in Bulihan.', time: '10:42 AM', read: false },
     { notification_id: 2, title: 'Road marked impassable', message: 'Road edge 3 is closed to dispatch routes.', time: '10:18 AM', read: false },
-    { notification_id: 1, title: 'New incident reported', message: 'A High urgency incident was reported in Guinhawa.', time: '09:56 AM', read: true },
+    { notification_id: 1, title: 'New incident reported', message: 'A High urgency incident was reported in Bulihan.', time: '09:56 AM', read: true },
   ],
 })
+
+const normalizeLegacyBarangayNames = (value) => [
+  'Santo Rosario (Poblacion)',
+  'San Vicente (Poblacion)',
+  'Pamarawan',
+  'Guinhawa',
+  'Catmon',
+  'Mojon',
+  'Tikay',
+  'Dakila',
+  'Atlag',
+  'Bangkal',
+].reduce((text, barangay) => text.replaceAll(barangay, 'Bulihan'), String(value || ''))
 
 const readDemoData = () => {
   try {
@@ -110,15 +106,18 @@ const readDemoData = () => {
           : initial.edges,
         incidents: saved.incidents.map((incident) => {
           const seededIncident = initial.incidents.find((item) => item.incident_id === Number(incident.incident_id))
+          const nodeId = seededIncident?.location_node_id
+            ?? (initial.nodes.some((node) => String(node.node_id) === String(incident.location_node_id))
+              ? Number(incident.location_node_id)
+              : initial.nodes[0].node_id)
+          const locationNode = initial.nodes.find((node) => node.node_id === nodeId)
           return {
             ...seededIncident,
             ...incident,
-            ...(seededIncident ? {
-              location_node_id: seededIncident.location_node_id,
-              location_latitude: seededIncident.location_latitude,
-              location_longitude: seededIncident.location_longitude,
-              barangay: seededIncident.barangay,
-            } : {}),
+            location_node_id: nodeId,
+            location_latitude: locationNode.latitude,
+            location_longitude: locationNode.longitude,
+            barangay: 'Bulihan',
             people_affected: incident.people_affected ?? 1,
           }
         }),
@@ -133,35 +132,33 @@ const readDemoData = () => {
           const route = dispatch.status !== 'Completed' && unit && incident
             ? demoShortestPath(routeData, unit.current_node_id, incident.location_node_id)
             : null
-          const preservedStreetRoute = !route
-            && dispatch.route?.source === 'demo-street'
-            && dispatch.route.geometry_positions?.length
+          const savedRoute = { ...(dispatch.route || {}) }
+          if (dispatch.status !== 'Completed') {
+            delete savedRoute.geometry_positions
+            delete savedRoute.source
+          }
           return {
             ...initialDispatch,
             ...dispatch,
             route: {
               ...initialDispatch?.route,
-              ...dispatch.route,
-              ...(dispatch.status !== 'Completed' && route
-                ? {
-                    total_distance: route?.distanceKm ?? 0,
-                    node_ids: route?.nodeIds || [],
-                    edge_ids: route?.edgeIds || [],
-                    status: route ? 'Active' : 'Unreachable',
-                  }
-                : dispatch.status !== 'Completed' && !preservedStreetRoute
-                  ? { total_distance: 0, node_ids: [], edge_ids: [], status: 'Unreachable' }
-                  : {}),
+              ...savedRoute,
+              ...(dispatch.status !== 'Completed' ? {
+                total_distance: route?.distanceKm ?? 0,
+                node_ids: route?.nodeIds || [],
+                edge_ids: route?.edgeIds || [],
+                status: route ? 'Active' : 'Unreachable',
+              } : {}),
             },
           }
         }) : initial.dispatches,
         logs: Array.isArray(saved.logs)
-          ? saved.logs.map((log) => ({ ...log, action_type: String(log.action_type || '').replaceAll('Pamarawan', 'Guinhawa') }))
+          ? saved.logs.map((log) => ({ ...log, action_type: normalizeLegacyBarangayNames(log.action_type) }))
           : initial.logs,
         notifications: Array.isArray(saved.notifications)
           ? saved.notifications.map((notification) => ({
               ...notification,
-              message: String(notification.message || '').replaceAll('Pamarawan', 'Guinhawa'),
+              message: normalizeLegacyBarangayNames(notification.message),
             }))
           : initial.notifications,
       }
@@ -245,9 +242,11 @@ const normalizeDemoData = (data) => {
   return {
     incidents,
     units,
-    roads: data.edges.map((item) => normalizeRoad(item, data.nodes, { allowRouterGeometry: true })),
+    roads: data.edges.map((item) => normalizeRoad(item, data.nodes)),
     logs: data.logs.map(normalizeLog),
     notifications: data.notifications || [],
+    roadReports: data.roadReports || [],
+    routeProposals: data.routeProposals || [],
     plans: data.dispatches.map((item) => normalizeDispatch(item, incidents, units)),
     nodes: data.nodes,
   }
@@ -276,50 +275,93 @@ const demoShortestPath = (data, startId, endId) => {
 
 const demoDispatchRecommendations = () => {
   const data = readDemoData()
-  const units = data.units.filter((unit) => unit.status.toLowerCase() === 'available')
-  const incidents = data.incidents.filter((incident) => incident.status.toLowerCase() === 'pending')
-  if (!units.length || !incidents.length) {
-    return { assignments: [], unassignedIncidentIds: incidents.map((incident) => Number(incident.incident_id)) }
-  }
-
-  const paths = units.map((unit) => incidents.map((incident) => {
-    const path = demoShortestPath(data, unit.current_node_id, incident.location_node_id)
-    const demand = Number(incident.people_affected ?? incident.affected_residents ?? 1)
-    const capacity = Number(unit.capacity)
-    return path && (!Number.isFinite(capacity) || capacity >= demand) ? path : null
-  }))
-  const costs = paths.map((unitPaths) => unitPaths.map((path) => path?.distanceKm ?? 1e12))
-  const pairs = munkres(costs)
-  const assignments = pairs.flatMap(([unitIndex, incidentIndex]) => {
-    const path = paths[unitIndex]?.[incidentIndex]
-    if (!path || costs[unitIndex][incidentIndex] >= 1e12) return []
-    const unit = units[unitIndex]
-    const incident = incidents[incidentIndex]
-    return [{
-      unitId: String(unit.unit_id),
-      incidentId: String(incident.incident_id),
-      unitName: unit.name || unit.unit_name || `Rescue Unit ${unit.unit_id}`,
-      incidentLabel: incident.barangay || `Node ${incident.location_node_id}`,
-      priority: incident.urgency_level,
-      distanceKm: path.distanceKm,
-      nodeIds: path.nodeIds,
-      edgeIds: path.edgeIds,
-    }]
-  })
-  assignments.push(...assignUnreachableIncidents(units, incidents, assignments))
-  const assignedIds = new Set(assignments.map((item) => Number(item.incidentId)))
-  return {
-    assignments,
-    unassignedIncidentIds: incidents.filter((incident) => !assignedIds.has(Number(incident.incident_id)))
-      .map((incident) => Number(incident.incident_id)),
-  }
+  return recommendDemoAssignments(
+    data.units,
+    data.incidents,
+    (unit, incident) => demoShortestPath(data, unit.current_node_id, incident.location_node_id),
+  )
 }
 
 const request = async (path, options) => {
-  const response = await fetch(`${API_URL}${path}`, options)
+  const response = await fetch(`${API_URL}${path}`, { ...options, credentials: apiCredentials })
   const body = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(body.message || `Request failed: ${response.status}`)
   return body
+}
+
+export const getStaffSession = async () => (await request('/auth/session')).user
+
+export const loginStaff = async (username, password) => {
+  const result = await request('/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  })
+  return result.user
+}
+
+export const logoutStaff = () => request('/auth/logout', { method: 'POST' })
+
+export const getStaffUsers = async () => listFrom(await request('/users'), 'users')
+
+export const createStaffUser = async ({ full_name, username, password, role, unit_id }) => {
+  const result = await request('/users', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ full_name, username, password, role, unit_id }),
+  })
+  return result.user
+}
+
+export const updateStaffUserProfile = async (userId, { full_name, username, password }) => {
+  const result = await request(`/users/${userId}/profile`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ full_name, username, password }),
+  })
+  return result.user
+}
+
+export const verifyIncident = async (incidentId, action, reason = '') => {
+  if (demoMode) {
+    const data = readDemoData()
+    const incident = data.incidents.find((item) => String(item.incident_id) === String(incidentId))
+    if (!incident) throw new Error('Incident not found')
+    if (incident.verification_status && incident.verification_status !== 'Pending verification') {
+      throw new Error('The report is no longer pending verification.')
+    }
+    incident.verification_status = action === 'Verify' ? 'Verified' : 'Rejected'
+    incident.status = action === 'Verify' ? 'Pending' : 'Rejected'
+    incident.rejection_reason = action === 'Reject' ? reason : null
+    addDemoLog(data, DEFAULT_USER_ID, `${action === 'Verify' ? 'Verified' : 'Rejected'} incident ${incidentId}`)
+    addDemoNotification(data, action === 'Reject' ? 'Report rejected' : 'Report verified',
+      action === 'Reject' ? `Report ${incidentId} was rejected: ${reason}` : `Report ${incidentId} was verified.`)
+    writeDemoData(data)
+    return { incident }
+  }
+  return request(`/incidents/${incidentId}/verification`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, reason }),
+  })
+}
+
+export const setStaffUserActive = async (userId, is_active) => {
+  const result = await request(`/users/${userId}/active`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_active }),
+  })
+  return result.user
+}
+
+export const setStaffUserRole = async (userId, role, unit_id) => {
+  const result = await request(`/users/${userId}/role`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role, unit_id }),
+  })
+  return result.user
 }
 
 const listFrom = (body, ...keys) => {
@@ -342,16 +384,20 @@ const distanceBetweenNodeCoordinates = (first, second) => {
     + Math.cos(latitude1) * Math.cos(latitude2) * Math.sin(longitudeDelta / 2) ** 2
   return 6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine))
 }
+const getNodeRoadName = (node) => value(node, 'name', 'road_name', 'roadName', 'street_name', 'streetName')
 const normalizeIncident = (incident, nodes, barangayLabels = {}) => {
   const nodeId = value(incident, 'location_node_id', 'locationNodeId')
   const node = nodes.find((item) => String(getId(item)) === String(nodeId))
   const id = getId(incident)
-  const barangay = value(incident, 'barangay', 'location_name') || barangayLabels[String(id)] || (nodeId ? `Node ${nodeId}` : 'Location not set')
+  const barangay = value(incident, 'barangay', 'location_name') || barangayLabels[String(id)] || (nodeId ? getNodeRoadName(node) || `Node ${nodeId}` : 'Location not set')
   const storedCoordinates = readIncidentCoordinates()[String(id)]
   const barangayCoordinates = readBarangayCoordinates()[barangay]
   const latitude = Number(value(incident, 'location_latitude', 'locationLatitude') ?? storedCoordinates?.latitude ?? barangayCoordinates?.latitude)
   const longitude = Number(value(incident, 'location_longitude', 'locationLongitude') ?? storedCoordinates?.longitude ?? barangayCoordinates?.longitude)
   const urgency = value(incident, 'urgency_level', 'urgencyLevel', 'priority') || 'Medium'
+  const rawStatus = value(incident, 'status') || 'Pending'
+  const verificationStatus = value(incident, 'verification_status', 'verificationStatus')
+    || (rawStatus === 'Pending' ? 'Pending verification' : 'Verified')
 
   return {
     ...incident,
@@ -360,12 +406,16 @@ const normalizeIncident = (incident, nodes, barangayLabels = {}) => {
     type: value(incident, 'type', 'incident_type') || 'Assistance request',
     priority: String(urgency).charAt(0).toUpperCase() + String(urgency).slice(1).toLowerCase(),
     people: value(incident, 'people', 'people_affected') ?? '—',
-    status: value(incident, 'status') || 'Pending',
-    reported: value(incident, 'reported', 'created_at', 'reported_at') || '—',
+    status: rawStatus,
+    verificationStatus,
+    reported: value(incident, 'submitted_at', 'reported', 'created_at', 'reported_at') || '—',
+    source: value(incident, 'source') || 'Unknown',
+    hasPhoto: value(incident, 'has_photo', 'hasPhoto') === true,
     location: Number.isFinite(latitude) && Number.isFinite(longitude)
       ? [latitude, longitude]
-      : node ? [Number(value(node, 'latitude')), Number(value(node, 'longitude'))] : [14.852, 120.815],
+      : node ? [Number(value(node, 'latitude')), Number(value(node, 'longitude'))] : [14.8582597, 120.8012928],
     locationNodeId: nodeId,
+    locationNodeName: getNodeRoadName(node),
   }
 }
 
@@ -374,10 +424,11 @@ const normalizeUnit = (unit, nodes) => {
   const node = nodes.find((item) => String(getId(item)) === String(nodeId))
   const rawStatus = String(value(unit, 'status') || 'Unknown').toLowerCase().replaceAll('_', ' ')
   const status = rawStatus === 'assigned' || rawStatus === 'deployed'
-    ? 'Deployed'
-    : rawStatus === 'under maintenance' || rawStatus === 'maintenance'
-      ? 'Under maintenance'
-      : rawStatus === 'available' ? 'Available' : 'Unknown'
+    ? 'Assigned'
+    : rawStatus === 'en route' ? 'En route'
+      : rawStatus === 'unavailable' || rawStatus === 'under maintenance' || rawStatus === 'maintenance'
+        ? 'Unavailable'
+        : rawStatus === 'available' ? 'Available' : 'Unknown'
 
   return {
     ...unit,
@@ -386,7 +437,8 @@ const normalizeUnit = (unit, nodes) => {
     type: value(unit, 'type', 'unit_type') || 'Rescue unit',
     capacity: value(unit, 'capacity') ?? '—',
     status,
-    location: node ? [Number(value(node, 'latitude')), Number(value(node, 'longitude'))] : [14.846, 120.811],
+    currentNodeName: getNodeRoadName(node),
+    location: node ? [Number(value(node, 'latitude')), Number(value(node, 'longitude'))] : [14.8582597, 120.8012928],
   }
 }
 
@@ -406,10 +458,14 @@ const normalizeRoad = (edge, nodes, { allowRouterGeometry = false } = {}) => {
   return {
     ...edge,
     id: String(getId(edge) ?? ''),
-    name: value(edge, 'name', 'road_name') || `Road edge ${getId(edge)}`,
+    name: value(edge, 'name', 'road_name') || '',
     segment: `${fromId ?? '?'} → ${toId ?? '?'}`,
     condition: passable === false ? 'Impassable' : passable === true ? 'Passable' : 'Unknown',
     distanceKm: storedDistance ?? null,
+    distanceEstimated: value(edge, 'distance_estimated', 'distanceEstimated') === true,
+    lastVerifiedAt: value(edge, 'last_verified_at', 'lastVerifiedAt'),
+    expiresAt: value(edge, 'expires_at', 'expiresAt'),
+    hasConflict: value(edge, 'has_conflict', 'hasConflict') === true,
     allowRouterGeometry,
     geometryPositions,
     geometryError,
@@ -458,6 +514,7 @@ const normalizeLog = (log) => ({
   time: value(log, 'time', 'created_at', 'createdAt') || '—',
   text: value(log, 'action_type', 'actionType', 'text') || 'System action',
   actor: value(log, 'user_name', 'userName') || '',
+  role: value(log, 'role') || '',
   userId: value(log, 'user_id', 'userId'),
 })
 
@@ -544,26 +601,34 @@ export const resolveBarangayNodeId = async (barangay, nodes) => (
   (await resolveBarangayLocation(barangay, nodes)).locationNodeId
 )
 
-export const loadDashboard = async () => {
+export const loadDashboard = async (role) => {
   if (USE_DEMO_DATA) {
     demoMode = true
     return { ...normalizeDemoData(readDemoData()), errors: [], source: 'demo' }
   }
 
+  const canViewIncidents = ['Coordinator', 'Barangay personnel', 'Dispatcher', 'Super Administrator'].includes(role)
+  const canViewDispatches = ['Coordinator', 'Dispatcher', 'Super Administrator'].includes(role)
+  const canViewUnits = canViewDispatches || ['Administrator', 'Super Administrator'].includes(role)
+  const canReviewRoadReports = ['Coordinator', 'Super Administrator'].includes(role)
+  const canReviewRouteProposals = ['Coordinator', 'Super Administrator'].includes(role)
   const requests = [
-    request('/incidents'),
-    request('/units'),
+    canViewIncidents ? request('/incidents') : Promise.resolve([]),
+    canViewUnits ? request('/units') : Promise.resolve([]),
     request('/roads/nodes'),
     request('/roads/edges'),
-    request('/dispatches'),
-    request('/logs'),
+    canViewDispatches ? request('/dispatches') : Promise.resolve({ dispatches: [] }),
+    ['Administrator', 'Super Administrator'].includes(role) ? request('/logs') : Promise.resolve({ logs: [] }),
+    request('/notifications'),
+    canReviewRoadReports ? request('/road-reports') : Promise.resolve({ reports: [] }),
+    canReviewRouteProposals ? request('/dispatches/route-proposals') : Promise.resolve({ proposals: [] }),
   ]
-  const paths = ['/api/incidents', '/api/units', '/api/roads/nodes', '/api/roads/edges', '/api/dispatches', '/api/logs']
+  const paths = ['/incidents', '/units', '/roads/nodes', '/roads/edges', '/dispatches', '/logs', '/notifications', '/road-reports', '/dispatches/route-proposals'].map((path) => `${API_URL}${path}`)
   const results = await Promise.allSettled(requests)
   const errors = results.flatMap((result, index) => result.status === 'rejected'
     ? [`${paths[index]}: ${result.reason?.message || 'request failed'}`]
     : [])
-  const [incidentBody, unitBody, nodeBody, edgeBody, dispatchBody, logBody] = results.map((result) => (
+  const [incidentBody, unitBody, nodeBody, edgeBody, dispatchBody, logBody, notificationBody, roadReportBody, routeProposalBody] = results.map((result) => (
     result.status === 'fulfilled' ? result.value : {}
   ))
 
@@ -576,12 +641,7 @@ export const loadDashboard = async () => {
   const dispatches = listFrom(dispatchBody, 'dispatches').map((item) => normalizeDispatch(item, incidents, units))
 
   if (errors.length) {
-    demoMode = true
-    return {
-      ...normalizeDemoData(readDemoData()),
-      errors,
-      source: 'demo',
-    }
+    throw new Error(`Backend API unavailable: ${errors.join('; ')}`)
   }
 
   demoMode = false
@@ -590,7 +650,13 @@ export const loadDashboard = async () => {
     units,
     roads,
     logs: listFrom(logBody, 'logs', 'systemLogs', 'system_logs').map(normalizeLog),
-    notifications: [],
+    notifications: listFrom(notificationBody, 'notifications').map((item) => ({
+      ...item,
+      read: Boolean(item.read_at),
+      time: item.created_at,
+    })),
+    roadReports: listFrom(roadReportBody, 'reports'),
+    routeProposals: listFrom(routeProposalBody, 'proposals'),
     plans: dispatches,
     nodes,
     errors,
@@ -598,11 +664,15 @@ export const loadDashboard = async () => {
   }
 }
 
-export const createIncident = async ({ urgency_level, location_node_id, location_latitude, location_longitude, people_affected, barangay, reported_by = DEFAULT_USER_ID }) => {
+export const createIncident = async ({ urgency_level, location_node_id, location_latitude, location_longitude, people_affected, barangay, source = 'Phone', photo_data_url, reported_by = DEFAULT_USER_ID }) => {
   if (demoMode) {
     const data = readDemoData()
     const incident_id = Math.max(0, ...data.incidents.map((item) => Number(item.incident_id) || 0)) + 1
-    const incident = { incident_id, reported_by, location_node_id: Number(location_node_id), location_latitude, location_longitude, people_affected: Number(people_affected), barangay, urgency_level, status: 'Pending' }
+    const incident = {
+      incident_id, reported_by, location_node_id: Number(location_node_id), location_latitude, location_longitude,
+      people_affected: Number(people_affected), barangay, urgency_level, source, has_photo: false,
+      status: 'Pending', verification_status: source === 'Phone' || source === 'Message' ? 'Verified' : 'Pending verification',
+    }
     data.incidents.unshift(incident)
     addDemoLog(data, reported_by, `Created incident ${incident_id}`)
     addDemoNotification(data, `New ${urgency_level} incident`, `${barangay} needs ${people_affected} residents assisted.`)
@@ -620,7 +690,8 @@ export const createIncident = async ({ urgency_level, location_node_id, location
       people_affected: Number(people_affected),
       reported_by: Number(reported_by),
       barangay,
-      status: 'Pending',
+      source,
+      photo_data_url,
     }),
   })
   const incident = body.incident || body
@@ -629,77 +700,230 @@ export const createIncident = async ({ urgency_level, location_node_id, location
   return incident
 }
 
-export const updateUnit = async (id, status) => {
-  if (!['Available', 'Deployed', 'Under maintenance'].includes(status)) throw new Error('Invalid rescue unit status')
+export const updateUnit = async (id, status, { reason, confirmReturn = false } = {}) => {
+  if (!['Available', 'Assigned', 'En route', 'Unavailable'].includes(status)) throw new Error('Invalid rescue unit status')
   if (demoMode) {
     const data = readDemoData()
     const unit = data.units.find((item) => String(item.unit_id) === String(id))
     if (!unit) throw new Error('Rescue unit not found')
+    if (status === 'Unavailable' && String(reason || '').trim().length < 5) {
+      throw new Error('Enter a reason of at least 5 characters when making a unit unavailable.')
+    }
+    if (status === 'Available' && unit.status === 'Unavailable' && !confirmReturn) {
+      throw new Error('Coordinator confirmation is required to return an unavailable unit to Available.')
+    }
+    if (status === 'Available' && data.dispatches.some((dispatch) => (
+      Number(dispatch.unit_id) === Number(id) && ['Assigned', 'En route'].includes(dispatch.status)
+    ))) {
+      throw new Error('Complete or reassign the active dispatch before returning this unit to Available.')
+    }
     unit.status = status
+    unit.unavailable_reason = status === 'Unavailable' ? String(reason || '').trim() : null
+    const proposals = []
+    if (status === 'Unavailable') {
+      const activeDispatches = data.dispatches.filter((dispatch) => (
+        Number(dispatch.unit_id) === Number(id) && ['Assigned', 'En route'].includes(dispatch.status)
+      ))
+      for (const dispatch of activeDispatches) {
+        const incident = data.incidents.find((item) => Number(item.incident_id) === Number(dispatch.incident_id))
+        if (!incident) continue
+        const candidate = data.units
+          .filter((item) => (
+            Number(item.unit_id) !== Number(id)
+            && item.status.toLowerCase() === 'available'
+            && Number(item.capacity) >= Number(incident.people_affected ?? 1)
+          ))
+          .map((item) => ({ unit: item, path: demoShortestPath(data, item.current_node_id, incident.location_node_id) }))
+          .filter((item) => item.path)
+          .sort((first, second) => first.path.distanceKm - second.path.distanceKm
+            || Number(first.unit.unit_id) - Number(second.unit.unit_id))[0]
+        const proposal = {
+          proposal_id: String(Math.max(0, ...(data.routeProposals || []).map((item) => Number(item.proposal_id) || 0)) + 1),
+          proposal_type: 'Unit replacement',
+          dispatch_id: String(dispatch.dispatch_id),
+          incident_id: String(incident.incident_id),
+          barangay: incident.barangay,
+          unit_id: String(unit.unit_id),
+          unit_type: unit.type || unit.unit_type,
+          replacement_unit_id: candidate ? String(candidate.unit.unit_id) : null,
+          replacement_unit_type: candidate ? candidate.unit.type || candidate.unit.unit_type : null,
+          reason: candidate
+            ? `${unit.name || `Rescue Unit ${unit.unit_id}`} is unavailable: ${String(reason).trim()} Proposed replacement: ${candidate.unit.name || `Rescue Unit ${candidate.unit.unit_id}`}.`
+            : `${unit.name || `Rescue Unit ${unit.unit_id}`} is unavailable: ${String(reason).trim()} No available unit has sufficient capacity and a passable route.`,
+          node_ids: candidate?.path.nodeIds || [],
+          edge_ids: candidate?.path.edgeIds || [],
+          total_distance: candidate?.path.distanceKm ?? null,
+          route_status: candidate ? 'Active' : 'Unreachable',
+          status: 'Pending',
+          created_at: new Date().toISOString(),
+        }
+        const oldProposalIndex = (data.routeProposals || []).findIndex((item) => (
+          String(item.dispatch_id) === String(dispatch.dispatch_id) && item.status === 'Pending'
+        ))
+        if (oldProposalIndex >= 0) data.routeProposals[oldProposalIndex] = proposal
+        else data.routeProposals = [proposal, ...(data.routeProposals || [])]
+        proposals.push(proposal)
+      }
+    }
     addDemoLog(data, DEFAULT_USER_ID, `Updated rescue unit ${id} to ${status}`)
+    if (proposals.length) {
+      addDemoLog(data, DEFAULT_USER_ID, `Unit ${id} unavailable; coordinator review requested for dispatches ${proposals.map((item) => item.dispatch_id).join(', ')}`)
+    }
     addDemoNotification(data, 'Rescue unit updated', `${unit.name || `Unit ${id}`} is now ${status.toLowerCase()}.`)
     writeDemoData(data)
-    return unit
+    return { ...unit, proposals }
   }
   const body = await request(`/units/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status, updated_by: DEFAULT_USER_ID }),
+    body: JSON.stringify({ status, reason, confirm_return: confirmReturn }),
   })
   return body.unit || body
 }
 
-export const updateRoad = async (id, condition) => {
+export const submitRoadReport = async ({ edge_id, is_passable, photo_data_url }) => {
   if (demoMode) {
     const data = readDemoData()
-    const edge = data.edges.find((item) => String(item.edge_id) === String(id))
-    if (!edge) throw new Error('Road edge not found')
-    edge.is_passable = condition === 'Passable'
-    const reroutedDispatchIds = []
-    const unreachableDispatchIds = []
-    for (const dispatch of data.dispatches) {
-      if (!['Assigned', 'En route'].includes(dispatch.status)) continue
-
-      const unit = data.units.find((item) => Number(item.unit_id) === Number(dispatch.unit_id))
-      const incident = data.incidents.find((item) => Number(item.incident_id) === Number(dispatch.incident_id))
-      if (!unit || !incident) continue
-      const path = demoShortestPath(data, unit.current_node_id, incident.location_node_id)
-      const nextEdgeIds = path?.edgeIds || []
-      const previousRoute = dispatch.route || {}
-      const routeChanged = previousRoute.status !== (path ? 'Active' : 'Unreachable')
-        || Number(previousRoute.total_distance) !== (path?.distanceKm ?? 0)
-        || JSON.stringify((previousRoute.edge_ids || []).map(String)) !== JSON.stringify(nextEdgeIds.map(String))
-      if (!routeChanged) continue
-      dispatch.route = {
-        ...dispatch.route,
-        total_distance: path?.distanceKm ?? 0,
-        node_ids: path?.nodeIds || [],
-        edge_ids: nextEdgeIds,
-        status: path ? 'Active' : 'Unreachable',
-        source: 'demo-network',
-        geometry_positions: [],
-        alternative_geometry_positions: [],
-      }
-      if (path) reroutedDispatchIds.push(String(dispatch.dispatch_id))
-      else unreachableDispatchIds.push(String(dispatch.dispatch_id))
-      addDemoLog(data, DEFAULT_USER_ID, path
-        ? `Re-optimized route for dispatch ${dispatch.dispatch_id}`
-        : `No passable route for dispatch ${dispatch.dispatch_id}`)
+    const report = {
+      road_report_id: String(Math.max(0, ...(data.roadReports || []).map((item) => Number(item.road_report_id) || 0)) + 1),
+      edge_id: String(edge_id),
+      is_passable,
+      source: 'Simulated staff report',
+      verification_status: 'Pending verification',
+      received_at: new Date().toISOString(),
+      has_photo: false,
     }
-    addDemoLog(data, DEFAULT_USER_ID, `Updated road edge ${id} passability to ${edge.is_passable}`)
-    addDemoNotification(data, edge.is_passable ? 'Road marked passable' : 'Road marked impassable', `Road edge ${id} is ${edge.is_passable ? 'passable' : 'impassable'} for dispatch routes.`)
-    if (reroutedDispatchIds.length || unreachableDispatchIds.length) {
-      addDemoNotification(data, 'Active routes re-optimized', `${reroutedDispatchIds.length} route(s) updated; ${unreachableDispatchIds.length} dispatch(es) have no passable path.`)
-    }
+    data.roadReports = [report, ...(data.roadReports || [])]
+    addDemoLog(data, DEFAULT_USER_ID, `Submitted simulated road report for edge ${edge_id}`)
+    addDemoNotification(data, 'Road report awaiting verification', `A report was submitted for road edge ${edge_id}.`)
     writeDemoData(data)
-    return { edge, reroutedDispatchIds, unreachableDispatchIds }
+    return { report }
   }
-  const body = await request(`/roads/edges/${id}`, {
+  return request('/road-reports', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ edge_id: Number(edge_id), is_passable, photo_data_url }),
+  })
+}
+
+export const reviewRoadReport = async (reportId, action, options = {}) => {
+  if (demoMode) {
+    const data = readDemoData()
+    const report = (data.roadReports || []).find((item) => String(item.road_report_id) === String(reportId))
+    if (!report) throw new Error('Road report not found')
+    if (action === 'Reject') {
+      report.verification_status = 'Rejected'
+      report.rejection_reason = options.reason
+    } else {
+      report.verification_status = 'Verified'
+      report.is_passable = action === 'Update' ? options.is_passable : report.is_passable
+      report.verified_at = new Date().toISOString()
+      report.expires_at = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString()
+      const verified = data.roadReports.filter((item) => (
+        String(item.edge_id) === String(report.edge_id)
+        && item.verification_status === 'Verified'
+        && new Date(item.expires_at) > new Date()
+      ))
+      const states = new Set(verified.map((item) => item.is_passable))
+      const edge = data.edges.find((item) => String(item.edge_id) === String(report.edge_id))
+      if (edge) edge.is_passable = states.size === 1 ? [...states][0] : null
+      if (edge && edge.is_passable !== true) {
+        for (const dispatch of data.dispatches.filter((item) => (
+          ['Assigned', 'En route'].includes(item.status)
+          && (item.route?.edge_ids || []).map(String).includes(String(edge.edge_id))
+        ))) {
+          const unit = data.units.find((item) => Number(item.unit_id) === Number(dispatch.unit_id))
+          const incident = data.incidents.find((item) => Number(item.incident_id) === Number(dispatch.incident_id))
+          if (!unit || !incident) continue
+          const path = demoShortestPath(data, unit.current_node_id, incident.location_node_id)
+          const route = dispatch.route || {}
+          const samePath = path && route.status !== 'Unreachable'
+            && JSON.stringify((route.edge_ids || []).map(String)) === JSON.stringify(path.edgeIds.map(String))
+          if (samePath) continue
+          const proposal = {
+            proposal_id: String(Math.max(0, ...(data.routeProposals || []).map((item) => Number(item.proposal_id) || 0)) + 1),
+            dispatch_id: String(dispatch.dispatch_id),
+            incident_id: String(incident.incident_id),
+            barangay: incident.barangay,
+            unit_id: String(unit.unit_id),
+            unit_type: unit.unit_type,
+            reason: `Simulated impassable road report for edge ${edge.edge_id}.`,
+            node_ids: path?.nodeIds || [],
+            edge_ids: path?.edgeIds || [],
+            total_distance: path?.distanceKm ?? null,
+            route_status: path ? 'Active' : 'Unreachable',
+            status: 'Pending',
+            created_at: new Date().toISOString(),
+          }
+          const oldProposalIndex = (data.routeProposals || []).findIndex((item) => (
+            String(item.dispatch_id) === String(dispatch.dispatch_id) && item.status === 'Pending'
+          ))
+          if (oldProposalIndex >= 0) data.routeProposals[oldProposalIndex] = proposal
+          else data.routeProposals = [proposal, ...(data.routeProposals || [])]
+        }
+      }
+    }
+    report.updated_at = new Date().toISOString()
+    addDemoLog(data, DEFAULT_USER_ID, `${action} simulated road report ${reportId}`)
+    writeDemoData(data)
+    return { report }
+  }
+  return request(`/road-reports/${reportId}/verification`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ is_passable: condition === 'Passable', updated_by: DEFAULT_USER_ID }),
+    body: JSON.stringify({ action, ...options }),
   })
-  return body
+}
+
+export const decideRouteProposal = async (proposalId, decision) => {
+  if (demoMode) {
+    const data = readDemoData()
+    const proposal = (data.routeProposals || []).find((item) => (
+      String(item.proposal_id) === String(proposalId) && item.status === 'Pending'
+    ))
+    if (!proposal) throw new Error('Pending route proposal not found')
+    if (decision === 'Confirm') {
+      const dispatch = data.dispatches.find((item) => String(item.dispatch_id) === String(proposal.dispatch_id))
+      if (!dispatch || !['Assigned', 'En route'].includes(dispatch.status)) throw new Error('The dispatch is no longer active.')
+      if (proposal.proposal_type === 'Unit replacement') {
+        const replacement = data.units.find((item) => String(item.unit_id) === String(proposal.replacement_unit_id))
+        const incident = data.incidents.find((item) => String(item.incident_id) === String(dispatch.incident_id))
+        if (!replacement || replacement.status.toLowerCase() !== 'available'
+          || Number(replacement.capacity) < Number(incident?.people_affected ?? 1)) {
+          throw new Error('The proposed replacement is no longer available or has insufficient capacity.')
+        }
+        const currentPath = demoShortestPath(data, replacement.current_node_id, incident.location_node_id)
+        const pathMatches = currentPath
+          && JSON.stringify(currentPath.nodeIds.map(String)) === JSON.stringify(proposal.node_ids.map(String))
+          && JSON.stringify(currentPath.edgeIds.map(String)) === JSON.stringify(proposal.edge_ids.map(String))
+          && Number(currentPath.distanceKm) === Number(proposal.total_distance)
+        if (!pathMatches) throw new Error('Road conditions changed; refresh and review a new replacement proposal.')
+        dispatch.unit_id = Number(replacement.unit_id)
+        dispatch.assigned_by = DEFAULT_USER_ID
+        dispatch.status = 'Assigned'
+        replacement.status = 'Deployed'
+        if (incident) incident.status = 'Assigned'
+      }
+      dispatch.route = {
+        ...dispatch.route,
+        total_distance: proposal.total_distance ?? 0,
+        node_ids: proposal.node_ids,
+        edge_ids: proposal.edge_ids,
+        status: proposal.route_status,
+      }
+    }
+    proposal.status = decision === 'Confirm' ? 'Confirmed' : 'Cancelled'
+    proposal.resolved_at = new Date().toISOString()
+    addDemoLog(data, DEFAULT_USER_ID, `${decision === 'Confirm' ? 'Confirmed' : 'Cancelled'} route proposal ${proposalId}`)
+    addDemoNotification(data, 'Dispatch route proposal updated', `Route proposal ${proposalId} was ${proposal.status.toLowerCase()}.`)
+    writeDemoData(data)
+    return { proposal }
+  }
+  return request(`/dispatches/route-proposals/${proposalId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ decision }),
+  })
 }
 
 export const createDispatch = async ({ unit_id, incident_id, assigned_by, distanceKm, nodeIds, edgeIds, routeStatus, geometryPositions }) => {
@@ -708,7 +932,8 @@ export const createDispatch = async ({ unit_id, incident_id, assigned_by, distan
     const unit = data.units.find((item) => String(item.unit_id) === String(unit_id))
     const incident = data.incidents.find((item) => String(item.incident_id) === String(incident_id))
     if (!unit || !incident) throw new Error('The selected unit or incident is no longer available')
-    if (unit.status !== 'Available' || incident.status !== 'Pending') {
+    if (unit.status !== 'Available' || incident.status !== 'Pending' ||
+      String(incident.verification_status ?? incident.verificationStatus).toLowerCase() !== 'verified') {
       throw new Error('The selected unit or incident is no longer available for dispatch')
     }
     const dispatch = {
@@ -722,7 +947,7 @@ export const createDispatch = async ({ unit_id, incident_id, assigned_by, distan
         node_ids: nodeIds,
         edge_ids: edgeIds,
         status: routeStatus || (nodeIds?.length ? 'Active' : 'Unreachable'),
-        ...(geometryPositions?.length ? { source: 'demo-street', geometry_positions: geometryPositions } : {}),
+        ...(geometryPositions?.length ? { geometry_positions: geometryPositions } : {}),
       },
     }
     data.dispatches.unshift(dispatch)
@@ -736,39 +961,12 @@ export const createDispatch = async ({ unit_id, incident_id, assigned_by, distan
   const body = await request('/dispatches', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ unit_id: Number(unit_id), incident_id: Number(incident_id), assigned_by: Number(assigned_by ?? DEFAULT_USER_ID) }),
+    body: JSON.stringify({ unit_id: Number(unit_id), incident_id: Number(incident_id) }),
   })
   return body.dispatch || body
 }
 
 export const checkHealth = () => request('/health')
-
-export const getDemoStreetRoutes = async (start, end) => {
-  if (!demoMode) throw new Error('Street-router fallback is only available in prototype mode')
-  if (![...(start || []), ...(end || [])].every(Number.isFinite) || start.length !== 2 || end.length !== 2) {
-    throw new Error('Street-router fallback requires valid unit and incident coordinates')
-  }
-  const key = `${start.join(',')}->${end.join(',')}`
-  if (demoStreetRouteCache.has(key)) return demoStreetRouteCache.get(key)
-
-  const coordinates = [[start[1], start[0]], [end[1], end[0]]]
-    .map((coordinate) => coordinate.join(','))
-    .join(';')
-  const routeRequest = (async () => {
-    const response = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=false&alternatives=true`)
-    if (!response.ok) throw new Error(`Street router request failed: ${response.status}`)
-    const body = await response.json()
-    if (body.code !== 'Ok') throw new Error(`Street router could not find a road route: ${body.code || 'unknown error'}`)
-    return normalizeDemoStreetRoutes(body.routes, start, end)
-  })()
-  demoStreetRouteCache.set(key, routeRequest)
-  try {
-    return await routeRequest
-  } catch (error) {
-    demoStreetRouteCache.delete(key)
-    throw error
-  }
-}
 
 export const getRoadGeometry = async (road) => {
   if (road.geometryPositions?.length) return road.geometryPositions
@@ -827,8 +1025,15 @@ export const getRoadGeometry = async (road) => {
 }
 
 export const updateDispatchStatus = async (dispatchId, status) => {
-  if (!demoMode) throw new Error('Route status updates are only available in prototype mode')
   if (!['Assigned', 'En route', 'Completed'].includes(status)) throw new Error('Invalid dispatch status')
+  if (!demoMode) {
+    const body = await request(`/dispatches/${dispatchId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    })
+    return body.dispatch || body
+  }
   const data = readDemoData()
   const dispatch = data.dispatches.find((item) => String(item.dispatch_id) === String(dispatchId))
   if (!dispatch) throw new Error('Dispatch record not found')
@@ -849,6 +1054,7 @@ export const updateDispatchStatus = async (dispatchId, status) => {
 }
 
 export const markDemoNotificationsRead = () => {
+  if (!demoMode) return request('/notifications/read', { method: 'PATCH' })
   const data = readDemoData()
   data.notifications = (data.notifications || []).map((notification) => ({ ...notification, read: true }))
   writeDemoData(data)
@@ -913,32 +1119,7 @@ export const resetDemoData = () => {
 
 export const getDispatchRecommendations = async () => {
   if (demoMode) {
-    const data = readDemoData()
-    const recommendations = demoDispatchRecommendations()
-    for (const assignment of recommendations.assignments) {
-      if (assignment.routeStatus !== 'Unreachable') continue
-      const unit = data.units.find((item) => String(item.unit_id) === assignment.unitId)
-      const incident = data.incidents.find((item) => String(item.incident_id) === assignment.incidentId)
-      const unitNode = data.nodes.find((item) => String(item.node_id) === String(unit?.current_node_id))
-      const incidentNode = data.nodes.find((item) => String(item.node_id) === String(incident?.location_node_id))
-      const start = unitNode && [Number(unitNode.latitude), Number(unitNode.longitude)]
-      const end = incident && incidentNode
-        ? [Number(incident.location_latitude ?? incidentNode.latitude), Number(incident.location_longitude ?? incidentNode.longitude)]
-        : null
-      if (!start || !end) continue
-
-      try {
-        const streetRoutes = await getDemoStreetRoutes(start, end)
-        assignment.distanceKm = streetRoutes.recommended.distanceKm
-        assignment.geometryPositions = streetRoutes.recommended.positions
-        assignment.alternativeGeometryPositions = streetRoutes.passable?.positions || null
-        assignment.alternativeDistanceKm = streetRoutes.passable?.distanceKm || null
-        assignment.routeStatus = 'Active'
-      } catch (routeError) {
-        assignment.routeError = routeError.message || 'Street route could not be loaded'
-      }
-    }
-    return recommendations
+    return demoDispatchRecommendations()
   }
   return request('/dispatches/recommendations')
 }

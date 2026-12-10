@@ -3,9 +3,8 @@ import assert from 'node:assert/strict'
 
 import { demoBarangays, demoBarangayLocations, malolosBarangays } from './barangays.js'
 
-test('demo intake is limited to ten located barangays in Malolos', () => {
-  assert.equal(demoBarangays.length, 10)
-  assert.equal(new Set(demoBarangays).size, 10)
+test('demo intake is limited to the single located barangay Bulihan', () => {
+  assert.deepEqual(demoBarangays, ['Bulihan'])
   assert.ok(demoBarangays.every((barangay) => malolosBarangays.includes(barangay)))
   assert.deepEqual(Object.keys(demoBarangayLocations).sort(), [...demoBarangays].sort())
   assert.ok(Object.values(demoBarangayLocations).every(({ latitude, longitude }) => (

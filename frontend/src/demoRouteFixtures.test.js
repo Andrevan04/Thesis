@@ -19,7 +19,8 @@ test('demo scenarios provide a connected shortest, longer, and blocked route for
     assert.ok(routes.passable.distanceKm > routes.recommended.distanceKm)
     assert.notDeepEqual(routes.recommended.edgeIds, routes.passable.edgeIds)
     assert.equal(fixtures.find((road) => road.id === routes.impassable.blockedEdgeId).condition, 'Impassable')
-    assert.ok(fixtures.every((road) => road.allowRouterGeometry && road.demoRouteFixture))
+    assert.ok(fixtures.every((road) => !road.allowRouterGeometry && road.geometryIsSchematic && road.demoRouteFixture))
+    assert.ok(fixtures.every((road) => road.geometryPositions.length >= 2))
   }
 })
 
@@ -62,11 +63,16 @@ test('marking a scenario road impassable reroutes through the longer passable al
   }
 })
 
-test('demo fixtures preserve street-routing waypoints and reject unknown node pairs', () => {
+test('demo fixtures preserve schematic waypoints and reject unknown node pairs', () => {
   const fixtures = getDemoRouteFixtures(2, 5, [14.83, 120.82], [14.84, 120.85])
 
   assert.equal(fixtures[0].viaCoordinates.length, 0)
-  assert.deepEqual(fixtures[1].viaCoordinates, [[120.835, 14.83]])
-  assert.deepEqual(fixtures[2].viaCoordinates, [[120.83, 14.85]])
+  assert.deepEqual(fixtures[1].viaCoordinates, [[120.8058053, 14.8602915]])
+  assert.deepEqual(fixtures[1].geometryPositions, [
+    [14.83, 120.82],
+    [14.8602915, 120.8058053],
+    [14.84, 120.85],
+  ])
+  assert.deepEqual(fixtures[2].viaCoordinates, [[120.7999987, 14.8580466]])
   assert.deepEqual(getDemoRouteFixtures(3, 5, [14.85, 120.81], [14.84, 120.85]), [])
 })
