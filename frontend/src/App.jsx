@@ -1460,7 +1460,7 @@ function NetworkMap({ roads, incidents, originUnit, active = true, demoMode = fa
     <MapContainer center={mapCenter} zoom={13} scrollWheelZoom={false} zoomControl>
       <MapResizeHandler active={active} />
       <MapViewport positions={viewportPositions} />
-      <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+      <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
       <Polygon
         positions={bulihanApproximateBoundary}
         pathOptions={{ color: '#7659a4', weight: 3, opacity: 0.9, dashArray: '8 7', fillColor: '#7659a4', fillOpacity: 0.04 }}
