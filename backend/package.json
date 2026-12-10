@@ -6,6 +6,10 @@
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
+    "db:setup": "node setup-local-db.js",
+    "db:bootstrap-admin": "node bootstrap-admin.js",
+    "db:bootstrap-super-admin": "node bootstrap-admin.js --super-admin",
+    "db:bootstrap-super-admin:remote": "node bootstrap-admin.js --super-admin --allow-remote",
     "test": "node --test"
   },
   "keywords": [],
@@ -17,10 +21,12 @@
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
     "munkres-js": "^1.2.2",
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "nodemon": "^1.14.10"
+    "nodemon": "3.1.11"
   }
 }
