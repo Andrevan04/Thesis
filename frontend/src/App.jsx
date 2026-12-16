@@ -174,10 +174,54 @@ function App() {
   const activeUser = demoUsers.find((user) => user.id === String(activeUserId)) || demoUsers[0]
   const activeDemoUsers = demoUsers.filter((user) => user.active !== false)
   const activeRole = activeUser?.role || 'Coordinator'
+
+  const getEdgeIdsFromPath = (path = []) => {
+    const edgeIds = []
+
+    for (let i = 0; i < path.length - 1; i++) {
+      const fromNodeId = String(path[i])
+      const toNodeId = String(path[i + 1])
+
+      const edge = roads.find((road) =>
+        (String(road.fromNodeId ?? road.from_node_id) === fromNodeId &&
+          String(road.toNodeId ?? road.to_node_id) === toNodeId) ||
+        (String(road.fromNodeId ?? road.from_node_id) === toNodeId &&
+          String(road.toNodeId ?? road.to_node_id) === fromNodeId)
+      )
+
+      if (edge) {
+        edgeIds.push(edge.id ?? edge.edgeId ?? edge.edge_id)
+      }
+    }
+
+    return edgeIds
+  }
+
+
+
   const highlightedEdgeIds = [
-    ...recommendations.flatMap((recommendation) => recommendation.assignments.flatMap((assignment) => assignment.edgeIds || [])),
-    ...dispatches.flatMap((dispatch) => dispatch.assignments.flatMap((assignment) => assignment.edgeIds || [])),
+    ...recommendations.flatMap((recommendation) =>
+      recommendation.assignments.flatMap((assignment) =>
+        assignment.edgeIds ??
+        getEdgeIdsFromPath(assignment.nodeIds ?? assignment.path ?? [])
+      )
+    ),
+    ...dispatches.flatMap((dispatch) =>
+      dispatch.assignments.flatMap((assignment) =>
+        assignment.edgeIds ??
+        getEdgeIdsFromPath(assignment.nodeIds ?? assignment.path ?? [])
+      )
+    ),
   ]
+
+
+
+
+
+
+
+
+
   const allNavItems = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'incidents', label: 'Incidents', icon: ShieldAlert },
@@ -198,6 +242,10 @@ function App() {
     setIncidentSubmitting(true)
     try {
       const barangay = form.get('barangay')
+      console.log('[Incident Debug] nodes:', nodes)
+      console.log('[Incident Debug] nodes is array:', Array.isArray(nodes))
+      console.log('Nodes passed to incident:', nodes)
+      console.log('Number of nodes:', nodes?.length)
       const locationNodeId = await api.resolveBarangayNodeId(barangay, nodes)
       await api.createIncident({
         location_node_id: locationNodeId,
@@ -245,19 +293,37 @@ function App() {
   const recommendDispatches = async (navigateToDispatches = true) => {
     try {
       const result = await api.getDispatchRecommendations()
-      const assignments = result.assignments.map((assignment) => {
-        const incident = incidents.find((item) => item.id === String(assignment.incidentId))
-        const unit = units.find((item) => item.id === String(assignment.unitId))
-        const priority = assignment.priority || incident?.priority || 'Medium'
+
+
+      const assignments = (result.assignments || []).map((assignment) => {
+        const incidentId = String(assignment.incident_id)
+        const unitId = String(assignment.unit_id)
+
+        const incident = incidents.find(
+          (item) => String(item.id) === incidentId
+        )
+        const unit = units.find(
+          (item) => String(item.id) === unitId
+        )
+
         return {
           ...assignment,
-          incidentId: String(assignment.incidentId),
-          incidentLabel: assignment.incidentLabel || incident?.barangay || `Incident ${assignment.incidentId}`,
-          unitId: String(assignment.unitId),
-          unitName: assignment.unitName || unit?.name || `Rescue Unit ${assignment.unitId}`,
-          priority,
+          incidentId,
+          incidentLabel:
+            incident?.barangay || `Incident ${incidentId}`,
+          unitId,
+          unitName:
+            unit?.name || `Rescue Unit ${unitId}`,
+          priority:
+            incident?.priority || 'Medium',
+          distanceKm: Number(assignment.distance_km),
+          nodeIds: assignment.path || [],
+          estimatedTimeMinutes:
+            Number(assignment.estimated_time_minutes),
         }
       })
+
+
 
       if (!assignments.length) {
         setRecommendations([])
@@ -531,7 +597,7 @@ function App() {
       <PageHeading title={activeRole === 'Coordinator' ? 'Generate plan' : 'Dispatch plan'} subtitle={activeRole === 'Coordinator' ? `Re-optimize pending assignments to minimize total route distance using ${assignmentAlgorithmLabel.toLowerCase()}; route lengths use ${routeAlgorithmLabel.toLowerCase()}.` : 'Track route progress and confirmed dispatches for the assigned responder.'} action={activeRole === 'Coordinator' ? <button className="button-primary" onClick={recommendDispatches}><RefreshCw size={15} /> Re-optimize plan</button> : null} />
       {recommendations.map((recommendation) => <article className="plan-card" key={recommendation.id}>
         <div className="plan-heading"><div><p className="eyebrow">Review before confirming dispatch</p><h3>Distance-minimized assignments</h3></div><span className="muted">{recommendation.unassignedIncidentIds.length} unassigned</span></div>
-        <div className="table-scroll"><table className="data-table"><thead><tr><th>Incident</th><th>Unit</th><th>Urgency</th><th>Route distance</th><th>Route path</th></tr></thead><tbody>{recommendation.assignments.map((assignment) => <tr key={assignment.incidentId}><td>{assignment.incidentLabel} · {assignment.incidentId}</td><td>{assignment.unitName} · {assignment.unitId}</td><td>{assignment.priority}</td><td>{Number(assignment.distanceKm).toFixed(2)} km</td><td>{assignment.nodeIds?.join(' → ') || '—'}</td></tr>)}</tbody></table></div>
+        <div className="table-scroll"><table className="data-table"><thead><tr><th>Incident</th><th>Unit</th><th>Urgency</th><th>Route distance</th><th>Route path</th></tr></thead><tbody>{recommendation.assignments.map((assignment) => <tr key={assignment.incidentId}><td>{assignment.incidentLabel} · {assignment.incidentId}</td><td>{assignment.unitName} · {assignment.unitId}</td><td>{assignment.priority}</td><td>{assignment.distanceKm == null ? 'Unavailable' : `${assignment.distanceKm.toFixed(2)} km`} km</td><td>{assignment.nodeIds?.join(' → ') || '—'}</td></tr>)}</tbody></table></div>
         {recommendation.unassignedIncidentIds.length > 0 && <p className="unassigned-notice"><strong>Manual follow-up needed:</strong> {recommendation.unassignedIncidentIds.map((incidentId) => {
           const incident = incidents.find((item) => item.id === String(incidentId))
           return `${incident?.barangay || 'Incident'} · ${incidentId}`

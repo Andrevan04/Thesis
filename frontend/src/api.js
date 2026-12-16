@@ -3,7 +3,7 @@ import munkres from 'munkres-js'
 const API_URL = '/api'
 const DEFAULT_USER_ID = Number(import.meta.env.VITE_USER_ID || 1)
 const prioritiesForEvaluation = ['Critical', 'High', 'Medium', 'Low']
-const USE_DEMO_DATA = import.meta.env.VITE_DEMO_MODE !== 'false'
+const USE_DEMO_DATA = import.meta.env.VITE_DEMO_MODE !== 'true'
 const DEMO_STORAGE_KEY = 'flood-dispatch-demo-data'
 const INCIDENT_BARANGAY_KEY = 'flood-dispatch-incident-barangays'
 const BARANGAY_COORDINATE_KEY = 'flood-dispatch-barangay-coordinates'
@@ -418,12 +418,8 @@ export const resolveBarangayNodeId = async (barangay, nodes) => {
   return String(nodeCoordinates.reduce((nearest, node) => distanceSquared(node) < distanceSquared(nearest) ? node : nearest).id)
 }
 
-export const loadDashboard = async () => {
-  if (USE_DEMO_DATA) {
-    demoMode = true
-    return { ...normalizeDemoData(readDemoData()), errors: [], source: 'demo' }
-  }
 
+export const loadDashboard = async () => {
   const requests = [
     request('/incidents'),
     request('/units'),
@@ -432,45 +428,70 @@ export const loadDashboard = async () => {
     request('/dispatches'),
     request('/logs'),
   ]
-  const paths = ['/api/incidents', '/api/units', '/api/roads/nodes', '/api/roads/edges', '/api/dispatches', '/api/logs']
+
+  const paths = [
+    '/api/incidents',
+    '/api/units',
+    '/api/roads/nodes',
+    '/api/roads/edges',
+    '/api/dispatches',
+    '/api/logs',
+  ]
+
   const results = await Promise.allSettled(requests)
-  const errors = results.flatMap((result, index) => result.status === 'rejected'
-    ? [`${paths[index]}: ${result.reason?.message || 'request failed'}`]
-    : [])
-  const [incidentBody, unitBody, nodeBody, edgeBody, dispatchBody, logBody] = results.map((result) => (
-    result.status === 'fulfilled' ? result.value : {}
-  ))
+
+  const errors = results.flatMap((result, index) =>
+    result.status === 'rejected'
+      ? [`${paths[index]}: ${result.reason?.message || 'request failed'}`]
+      : []
+  )
+
+  // Do not display incomplete or demo data as if it were live data.
+  if (errors.length > 0) {
+    demoMode = false
+    throw new Error(`Could not load live database data: ${errors.join('; ')}`)
+  }
+
+  const [
+    incidentBody,
+    unitBody,
+    nodeBody,
+    edgeBody,
+    dispatchBody,
+    logBody,
+  ] = results.map((result) => result.value)
 
   const nodes = listFrom(nodeBody, 'nodes', 'roadNodes', 'road_nodes')
   const barangayLabels = readIncidentBarangays()
-  const incidents = listFrom(incidentBody, 'incidents').map((item) => normalizeIncident(item, nodes, barangayLabels))
-  const units = listFrom(unitBody, 'units', 'rescueUnits', 'rescue_units').map((item) => normalizeUnit(item, nodes))
-  const roads = listFrom(edgeBody, 'edges', 'roadEdges', 'road_edges').map((item) => normalizeRoad(item, nodes))
 
-  const dispatches = listFrom(dispatchBody, 'dispatches').map((item) => normalizeDispatch(item, incidents, units))
+  const incidents = listFrom(incidentBody, 'incidents')
+    .map((item) => normalizeIncident(item, nodes, barangayLabels))
 
-  if (errors.length) {
-    demoMode = true
-    return {
-      ...normalizeDemoData(readDemoData()),
-      errors,
-      source: 'demo',
-    }
-  }
+  const units = listFrom(unitBody, 'units', 'rescueUnits', 'rescue_units')
+    .map((item) => normalizeUnit(item, nodes))
+
+  const roads = listFrom(edgeBody, 'edges', 'roadEdges', 'road_edges')
+    .map((item) => normalizeRoad(item, nodes))
+
+  const dispatches = listFrom(dispatchBody, 'dispatches')
+    .map((item) => normalizeDispatch(item, incidents, units))
 
   demoMode = false
+
   return {
     incidents,
     units,
     roads,
-    logs: listFrom(logBody, 'logs', 'systemLogs', 'system_logs').map(normalizeLog),
-    notifications: [],
-    plans: dispatches,
     nodes,
-    errors,
+    plans: dispatches,
+    logs: listFrom(logBody, 'logs', 'systemLogs', 'system_logs')
+      .map(normalizeLog),
+    notifications: [],
+    errors: [],
     source: 'api',
   }
 }
+
 
 export const createIncident = async ({ urgency_level, location_node_id, people_affected, barangay, reported_by = DEFAULT_USER_ID }) => {
   if (demoMode) {
@@ -701,7 +722,8 @@ export const resetDemoData = () => {
   writeDemoData(createDemoData())
 }
 
+
 export const getDispatchRecommendations = async () => {
-  if (demoMode) return demoDispatchRecommendations()
+  console.log('[Optimizer] Requesting live dispatch recommendations')
   return request('/dispatches/recommendations')
 }
