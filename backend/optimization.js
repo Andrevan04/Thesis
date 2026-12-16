@@ -2,17 +2,6 @@ const munkres = require('munkres-js')
 
 const UNREACHABLE_COST = 1e12
 
-const distanceBetween = (first, second) => {
-  const radians = (degrees) => degrees * Math.PI / 180
-  const latitude1 = radians(Number(first.latitude))
-  const latitude2 = radians(Number(second.latitude))
-  const latitudeDelta = latitude2 - latitude1
-  const longitudeDelta = radians(Number(second.longitude) - Number(first.longitude))
-  const haversine = Math.sin(latitudeDelta / 2) ** 2
-    + Math.cos(latitude1) * Math.cos(latitude2) * Math.sin(longitudeDelta / 2) ** 2
-  return 6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine))
-}
-
 const createRoadGraph = (nodes, edges) => {
   const nodeById = new Map(nodes.map((node) => [Number(node.node_id), node]))
   const adjacency = new Map(nodes.map((node) => [Number(node.node_id), []]))
@@ -25,10 +14,12 @@ const createRoadGraph = (nodes, edges) => {
     const to = nodeById.get(toId)
     if (!from || !to) continue
 
-    const edgeWeight = Number(edge.distance_km ?? edge.distance)
-    const weight = Number.isFinite(edgeWeight) && edgeWeight >= 0
-      ? edgeWeight
-      : distanceBetween(from, to)
+    const weight = Number(edge.distance_km ?? edge.distance)
+    if (!Number.isFinite(weight) || weight < 0) {
+      const error = new Error(`Passable road edge ${edge.edge_id} is missing a valid distance weight.`)
+      error.code = 'MISSING_EDGE_WEIGHTS'
+      throw error
+    }
     adjacency.get(fromId).push({ nodeId: toId, edgeId: Number(edge.edge_id), weight })
   }
 
@@ -93,11 +84,47 @@ const routeAffectedByEdge = (route, edgeId) => {
   return status === 'Unreachable' || edgeIds.length === 0 || edgeIds.includes(String(edgeId))
 }
 
+const routeProposalMatchesCurrentPath = (proposal, path) => {
+  if (proposal.route_status === 'Unreachable') return path === null
+  if (proposal.route_status !== 'Active' || !path) return false
+  return Number(proposal.total_distance) === Number(path.distanceKm)
+    && JSON.stringify((proposal.node_ids || []).map(String)) === JSON.stringify(path.nodeIds.map(String))
+    && JSON.stringify((proposal.edge_ids || []).map(String)) === JSON.stringify(path.edgeIds.map(String))
+}
+
+const recommendReplacement = ({ units, incident, excludedUnitId, nodes, edges }) => {
+  const graph = createRoadGraph(nodes, edges)
+  const demand = Number(incident.people_affected ?? incident.affected_residents ?? 1)
+  const candidates = units
+    .filter((unit) => (
+      Number(unit.unit_id) !== Number(excludedUnitId)
+      && String(unit.status).toLowerCase() === 'available'
+      && Number.isFinite(Number(unit.capacity))
+      && Number(unit.capacity) >= demand
+    ))
+    .flatMap((unit) => {
+      const path = shortestPath(graph, unit.current_node_id, incident.location_node_id)
+      return path ? [{ unit, path }] : []
+    })
+    .sort((first, second) => (
+      first.path.distanceKm - second.path.distanceKm
+      || Number(first.unit.unit_id) - Number(second.unit.unit_id)
+    ))
+  return candidates[0] || null
+}
+
 const recommendAssignments = ({ units, incidents, nodes, edges }) => {
   const availableUnits = units.filter((unit) => String(unit.status).toLowerCase() === 'available')
   const pendingIncidents = incidents.filter((incident) => String(incident.status).toLowerCase() === 'pending')
   if (!availableUnits.length || !pendingIncidents.length) {
-    return { assignments: [], unassignedIncidentIds: pendingIncidents.map((incident) => Number(incident.incident_id)) }
+    return {
+      assignments: [],
+      unassignedIncidentIds: pendingIncidents.map((incident) => Number(incident.incident_id)),
+      unassignedReasons: Object.fromEntries(pendingIncidents.map((incident) => [
+        Number(incident.incident_id),
+        availableUnits.length ? 'No passable route' : 'No available unit',
+      ])),
+    }
   }
 
   const graph = createRoadGraph(nodes, edges)
@@ -127,12 +154,33 @@ const recommendAssignments = ({ units, incidents, nodes, edges }) => {
     }]
   })
   const assignedIncidentIds = new Set(assignments.map((item) => item.incidentId))
+  const assignedUnitIds = new Set(assignments.map((item) => item.unitId))
+  const remainingUnits = availableUnits.filter((unit) => !assignedUnitIds.has(Number(unit.unit_id)))
+  const unassignedIncidents = pendingIncidents
+    .filter((incident) => !assignedIncidentIds.has(Number(incident.incident_id)))
+  const unassignedReasons = Object.fromEntries(unassignedIncidents.map((incident) => {
+    const incidentIndex = pendingIncidents.indexOf(incident)
+    const demand = Number(incident.people_affected ?? incident.affected_residents ?? 1)
+    const capacityEligibleUnits = availableUnits.filter((unit) => Number(unit.capacity) >= demand)
+    const reachableCapacityEligibleUnits = capacityEligibleUnits.filter((unit) => (
+      Boolean(paths[availableUnits.indexOf(unit)]?.[incidentIndex])
+    ))
+    const reason = !availableUnits.length
+      ? 'No available unit'
+      : !capacityEligibleUnits.length
+        ? 'Capacity too small'
+        : !reachableCapacityEligibleUnits.length
+          ? 'No passable route'
+          : !remainingUnits.some((unit) => Number(unit.capacity) >= demand)
+            ? 'No available unit'
+            : 'No passable route'
+    return [Number(incident.incident_id), reason]
+  }))
 
   return {
     assignments,
-    unassignedIncidentIds: pendingIncidents
-      .filter((incident) => !assignedIncidentIds.has(Number(incident.incident_id)))
-      .map((incident) => Number(incident.incident_id)),
+    unassignedIncidentIds: unassignedIncidents.map((incident) => Number(incident.incident_id)),
+    unassignedReasons,
   }
 }
 
@@ -141,5 +189,7 @@ module.exports = {
   shortestPath,
   optimalAssignment,
   routeAffectedByEdge,
+  routeProposalMatchesCurrentPath,
+  recommendReplacement,
   recommendAssignments,
 }

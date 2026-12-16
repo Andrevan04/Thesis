@@ -51,3 +51,11 @@ export const malolosBarangays = [
   'Taal',
   'Tikay',
 ]
+
+export const demoBarangays = [
+  'Bulihan',
+]
+
+export const demoBarangayLocations = {
+  Bulihan: { latitude: 14.8582597, longitude: 120.8012928 },
+}

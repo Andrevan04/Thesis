@@ -1,0 +1,5 @@
+ALTER TABLE system_log
+ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ;
+
+ALTER TABLE system_log
+ALTER COLUMN created_at SET DEFAULT NOW();
