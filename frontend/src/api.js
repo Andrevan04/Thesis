@@ -9,11 +9,7 @@ export const API_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, 
 const apiCredentials = API_URL.startsWith('/') ? 'same-origin' : 'include'
 const DEFAULT_USER_ID = Number(import.meta.env.VITE_USER_ID || 1)
 const prioritiesForEvaluation = ['Critical', 'High', 'Medium', 'Low']
-<<<<<<< HEAD
-const USE_DEMO_DATA = import.meta.env.VITE_DEMO_MODE !== 'true'
-=======
 const USE_DEMO_DATA = import.meta.env.VITE_DEMO_MODE === 'true'
->>>>>>> 2d0d079ecee48ae203fcbfaaf0a5b4f3b74ca029
 const DEMO_STORAGE_KEY = 'flood-dispatch-demo-data'
 const INCIDENT_BARANGAY_KEY = 'flood-dispatch-incident-barangays'
 const INCIDENT_COORDINATE_KEY = 'flood-dispatch-incident-coordinates'
@@ -601,10 +597,6 @@ export const resolveBarangayLocation = async (barangay, nodes) => {
   }
 }
 
-<<<<<<< HEAD
-
-export const loadDashboard = async () => {
-=======
 export const resolveBarangayNodeId = async (barangay, nodes) => (
   (await resolveBarangayLocation(barangay, nodes)).locationNodeId
 )
@@ -620,7 +612,6 @@ export const loadDashboard = async (role) => {
   const canViewUnits = canViewDispatches || ['Administrator', 'Super Administrator'].includes(role)
   const canReviewRoadReports = ['Coordinator', 'Super Administrator'].includes(role)
   const canReviewRouteProposals = ['Coordinator', 'Super Administrator'].includes(role)
->>>>>>> 2d0d079ecee48ae203fcbfaaf0a5b4f3b74ca029
   const requests = [
     canViewIncidents ? request('/incidents') : Promise.resolve([]),
     canViewUnits ? request('/units') : Promise.resolve([]),
@@ -632,40 +623,6 @@ export const loadDashboard = async (role) => {
     canReviewRoadReports ? request('/road-reports') : Promise.resolve({ reports: [] }),
     canReviewRouteProposals ? request('/dispatches/route-proposals') : Promise.resolve({ proposals: [] }),
   ]
-<<<<<<< HEAD
-
-  const paths = [
-    '/api/incidents',
-    '/api/units',
-    '/api/roads/nodes',
-    '/api/roads/edges',
-    '/api/dispatches',
-    '/api/logs',
-  ]
-
-  const results = await Promise.allSettled(requests)
-
-  const errors = results.flatMap((result, index) =>
-    result.status === 'rejected'
-      ? [`${paths[index]}: ${result.reason?.message || 'request failed'}`]
-      : []
-  )
-
-  // Do not display incomplete or demo data as if it were live data.
-  if (errors.length > 0) {
-    demoMode = false
-    throw new Error(`Could not load live database data: ${errors.join('; ')}`)
-  }
-
-  const [
-    incidentBody,
-    unitBody,
-    nodeBody,
-    edgeBody,
-    dispatchBody,
-    logBody,
-  ] = results.map((result) => result.value)
-=======
   const paths = ['/incidents', '/units', '/roads/nodes', '/roads/edges', '/dispatches', '/logs', '/notifications', '/road-reports', '/dispatches/route-proposals'].map((path) => `${API_URL}${path}`)
   const results = await Promise.allSettled(requests)
   const errors = results.flatMap((result, index) => result.status === 'rejected'
@@ -674,28 +631,22 @@ export const loadDashboard = async (role) => {
   const [incidentBody, unitBody, nodeBody, edgeBody, dispatchBody, logBody, notificationBody, roadReportBody, routeProposalBody] = results.map((result) => (
     result.status === 'fulfilled' ? result.value : {}
   ))
->>>>>>> 2d0d079ecee48ae203fcbfaaf0a5b4f3b74ca029
 
   const nodes = listFrom(nodeBody, 'nodes', 'roadNodes', 'road_nodes')
   const barangayLabels = readIncidentBarangays()
 
   const incidents = listFrom(incidentBody, 'incidents')
     .map((item) => normalizeIncident(item, nodes, barangayLabels))
-
-<<<<<<< HEAD
   const units = listFrom(unitBody, 'units', 'rescueUnits', 'rescue_units')
     .map((item) => normalizeUnit(item, nodes))
-
   const roads = listFrom(edgeBody, 'edges', 'roadEdges', 'road_edges')
     .map((item) => normalizeRoad(item, nodes))
-
   const dispatches = listFrom(dispatchBody, 'dispatches')
     .map((item) => normalizeDispatch(item, incidents, units))
-=======
+
   if (errors.length) {
     throw new Error(`Backend API unavailable: ${errors.join('; ')}`)
   }
->>>>>>> 2d0d079ecee48ae203fcbfaaf0a5b4f3b74ca029
 
   demoMode = false
 
@@ -703,8 +654,6 @@ export const loadDashboard = async (role) => {
     incidents,
     units,
     roads,
-<<<<<<< HEAD
-=======
     logs: listFrom(logBody, 'logs', 'systemLogs', 'system_logs').map(normalizeLog),
     notifications: listFrom(notificationBody, 'notifications').map((item) => ({
       ...item,
@@ -714,23 +663,13 @@ export const loadDashboard = async (role) => {
     roadReports: listFrom(roadReportBody, 'reports'),
     routeProposals: listFrom(routeProposalBody, 'proposals'),
     plans: dispatches,
->>>>>>> 2d0d079ecee48ae203fcbfaaf0a5b4f3b74ca029
     nodes,
-    plans: dispatches,
-    logs: listFrom(logBody, 'logs', 'systemLogs', 'system_logs')
-      .map(normalizeLog),
-    notifications: [],
     errors: [],
     source: 'api',
   }
 }
 
-<<<<<<< HEAD
-
-export const createIncident = async ({ urgency_level, location_node_id, people_affected, barangay, reported_by = DEFAULT_USER_ID }) => {
-=======
 export const createIncident = async ({ urgency_level, location_node_id, location_latitude, location_longitude, people_affected, barangay, source = 'Phone', photo_data_url, reported_by = DEFAULT_USER_ID }) => {
->>>>>>> 2d0d079ecee48ae203fcbfaaf0a5b4f3b74ca029
   if (demoMode) {
     const data = readDemoData()
     const incident_id = Math.max(0, ...data.incidents.map((item) => Number(item.incident_id) || 0)) + 1
@@ -1185,12 +1124,8 @@ export const resetDemoData = () => {
 
 
 export const getDispatchRecommendations = async () => {
-<<<<<<< HEAD
-  console.log('[Optimizer] Requesting live dispatch recommendations')
-=======
   if (demoMode) {
     return demoDispatchRecommendations()
   }
->>>>>>> 2d0d079ecee48ae203fcbfaaf0a5b4f3b74ca029
   return request('/dispatches/recommendations')
 }

@@ -339,57 +339,6 @@ function App() {
     ? demoUsers.find((user) => user.id === String(demoActiveUserId)) || demoUsers[0]
     : currentStaff
   const activeDemoUsers = demoUsers.filter((user) => user.active !== false)
-<<<<<<< HEAD
-  const activeRole = activeUser?.role || 'Coordinator'
-
-  const getEdgeIdsFromPath = (path = []) => {
-    const edgeIds = []
-
-    for (let i = 0; i < path.length - 1; i++) {
-      const fromNodeId = String(path[i])
-      const toNodeId = String(path[i + 1])
-
-      const edge = roads.find((road) =>
-        (String(road.fromNodeId ?? road.from_node_id) === fromNodeId &&
-          String(road.toNodeId ?? road.to_node_id) === toNodeId) ||
-        (String(road.fromNodeId ?? road.from_node_id) === toNodeId &&
-          String(road.toNodeId ?? road.to_node_id) === fromNodeId)
-      )
-
-      if (edge) {
-        edgeIds.push(edge.id ?? edge.edgeId ?? edge.edge_id)
-      }
-    }
-
-    return edgeIds
-  }
-
-
-
-  const highlightedEdgeIds = [
-    ...recommendations.flatMap((recommendation) =>
-      recommendation.assignments.flatMap((assignment) =>
-        assignment.edgeIds ??
-        getEdgeIdsFromPath(assignment.nodeIds ?? assignment.path ?? [])
-      )
-    ),
-    ...dispatches.flatMap((dispatch) =>
-      dispatch.assignments.flatMap((assignment) =>
-        assignment.edgeIds ??
-        getEdgeIdsFromPath(assignment.nodeIds ?? assignment.path ?? [])
-      )
-    ),
-  ]
-
-
-
-
-
-
-
-
-
-=======
   const activeRole = activeUser?.role || ''
   const canCoordinate = ['Coordinator', 'Super Administrator'].includes(activeRole)
   const canManageAccounts = ['Administrator', 'Super Administrator'].includes(activeRole)
@@ -452,7 +401,6 @@ function App() {
     || pendingIncidentMapTargets[0]
   const overviewRoute = getSelectedMapTarget(selectedOverviewDispatchId)
   const selectedDispatchMapRoute = getSelectedMapTarget(selectedDispatchMapId)
->>>>>>> 2d0d079ecee48ae203fcbfaaf0a5b4f3b74ca029
   const allNavItems = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'incidents', label: 'Incidents', icon: ShieldAlert },
@@ -480,15 +428,7 @@ function App() {
         throw new Error('Take a photo with the camera before submitting this report.')
       }
       const barangay = form.get('barangay')
-<<<<<<< HEAD
-      console.log('[Incident Debug] nodes:', nodes)
-      console.log('[Incident Debug] nodes is array:', Array.isArray(nodes))
-      console.log('Nodes passed to incident:', nodes)
-      console.log('Number of nodes:', nodes?.length)
-      const locationNodeId = await api.resolveBarangayNodeId(barangay, nodes)
-=======
       const { locationNodeId, location } = await api.resolveBarangayLocation(barangay, nodes)
->>>>>>> 2d0d079ecee48ae203fcbfaaf0a5b4f3b74ca029
       await api.createIncident({
         location_node_id: locationNodeId,
         location_latitude: location[0],
@@ -615,41 +555,6 @@ function App() {
   const recommendDispatches = async (navigateToDispatches = true) => {
     try {
       const result = await api.getDispatchRecommendations()
-<<<<<<< HEAD
-
-
-      const assignments = (result.assignments || []).map((assignment) => {
-        const incidentId = String(assignment.incident_id)
-        const unitId = String(assignment.unit_id)
-
-        const incident = incidents.find(
-          (item) => String(item.id) === incidentId
-        )
-        const unit = units.find(
-          (item) => String(item.id) === unitId
-        )
-
-        return {
-          ...assignment,
-          incidentId,
-          incidentLabel:
-            incident?.barangay || `Incident ${incidentId}`,
-          unitId,
-          unitName:
-            unit?.name || `Rescue Unit ${unitId}`,
-          priority:
-            incident?.priority || 'Medium',
-          distanceKm: Number(assignment.distance_km),
-          nodeIds: assignment.path || [],
-          estimatedTimeMinutes:
-            Number(assignment.estimated_time_minutes),
-        }
-      })
-
-
-
-      if (!assignments.length) {
-=======
       if (!Array.isArray(result.assignments)) {
         throw new Error('The recommendation service returned an invalid assignment list')
       }
@@ -693,7 +598,6 @@ function App() {
       ))
 
       if (!assignments.length && !unassignedIncidentIds.length) {
->>>>>>> 2d0d079ecee48ae203fcbfaaf0a5b4f3b74ca029
         setRecommendations([])
         if (pendingVerificationIncidents.length && !verifiedPendingIncidents.length) {
           setNotice('No verified pending incidents are eligible yet. Verify reports before generating recommendations.')
@@ -1201,13 +1105,9 @@ function App() {
       </section>}
       {recommendations.map((recommendation) => <article className="plan-card" key={recommendation.id}>
         <div className="plan-heading"><div><p className="eyebrow">Review before confirming dispatch</p><h3>Distance-minimized assignments</h3></div><span className="muted">{recommendation.unassignedIncidentIds.length} unassigned</span></div>
-<<<<<<< HEAD
-        <div className="table-scroll"><table className="data-table"><thead><tr><th>Incident</th><th>Unit</th><th>Urgency</th><th>Route distance</th><th>Route path</th></tr></thead><tbody>{recommendation.assignments.map((assignment) => <tr key={assignment.incidentId}><td>{assignment.incidentLabel} · {assignment.incidentId}</td><td>{assignment.unitName} · {assignment.unitId}</td><td>{assignment.priority}</td><td>{assignment.distanceKm == null ? 'Unavailable' : `${assignment.distanceKm.toFixed(2)} km`} km</td><td>{assignment.nodeIds?.join(' → ') || '—'}</td></tr>)}</tbody></table></div>
-=======
         {recommendation.assignments.length > 0
           ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Incident</th><th>Unit</th><th>Urgency</th><th>Route distance</th><th>Route path</th></tr></thead><tbody>{recommendation.assignments.map((assignment) => <tr key={assignment.incidentId}><td>{assignment.incidentLabel} · {assignment.incidentId}</td><td>{assignment.unitName} · {assignment.unitId}</td><td>{assignment.priority}</td><td>{assignment.distanceKm != null && Number.isFinite(Number(assignment.distanceKm)) ? `${Number(assignment.distanceKm).toFixed(2)} km` : 'Unavailable'}</td><td>{assignment.nodeIds?.map(getNodeName).join(' → ') || '—'}</td></tr>)}</tbody></table></div>
           : <p className="empty-state">No verified incident has a feasible unit and passable route. Review the warnings below before continuing.</p>}
->>>>>>> 2d0d079ecee48ae203fcbfaaf0a5b4f3b74ca029
         {recommendation.unassignedIncidentIds.length > 0 && <p className="unassigned-notice"><strong>Manual follow-up needed:</strong> {recommendation.unassignedIncidentIds.map((incidentId) => {
           const incident = incidents.find((item) => item.id === String(incidentId))
           const reason = recommendation.unassignedReasons?.[incidentId] || 'No feasible unit or passable route'
